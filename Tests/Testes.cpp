@@ -1,0 +1,147 @@
+#include "PluginEditor.h"
+#include <iostream>
+
+static int falhas = 0;
+static void checa (bool ok, const juce::String& nome, const juce::String& info = {})
+{
+    std::cout << (ok ? "ok     " : "FALHOU ") << nome << "  " << info << std::endl;
+    if (! ok) ++falhas;
+}
+
+struct Head : juce::AudioPlayHead
+{
+    double ppq = 0, bpm = 120;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i; i.setBpm (bpm); i.setPpqPosition (ppq); i.setIsPlaying (true); return i;
+    }
+};
+
+static void set (MareProcessor& p, const char* id, float v)
+{
+    auto* par = p.state.getParameter (id);
+    par->setValueNotifyingHost (par->convertTo0to1 (v));
+}
+
+// Ganho em regime numa frequencia, com o delay parado (Filter Matrix)
+static double ganhoDb (double fs, double hz, mare::Params p)
+{
+    mare::Flanger f; f.prepare (fs, 1);
+    double re = 0, im = 0; const int n = (int) fs, skip = n / 2;
+    for (int i = 0; i < n; ++i)
+    {
+        const double w = 2 * mare::kPi * hz * i / fs;
+        float x = (float) (0.01 * std::sin (w)); float* d[] = { &x };
+        f.process (d, 1, 1, p);
+        if (i >= skip) { re += x * std::sin (w); im += x * std::cos (w); }
+    }
+    return 20 * std::log10 (2 * std::hypot (re, im) / (n - skip) / 0.01 + 1e-9);
+}
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    using juce::String;
+    juce::Random rnd (1);
+
+    for (double fs : { 44100.0, 48000.0, 96000.0 })
+    {
+        {   // Mix 0 tem que devolver o sinal original
+            mare::Flanger f; f.prepare (fs, 1); mare::Params p; p.mix = 0; double err = 0;
+            for (int i = 0; i < 48000; ++i)
+            {
+                const float in = rnd.nextFloat() - 0.5f; float x = in; float* d[] = { &x };
+                f.process (d, 1, 1, p); err = std::max (err, (double) std::abs (x - in));
+            }
+            checa (err < 1e-5, "mix 0 transparente " + String (fs), "erro " + String (err, 9));
+        }
+        {   // Delay medido por impulso
+            for (double r : { 0.0, 0.5, 1.0 })
+            {
+                mare::Flanger f; f.prepare (fs, 1); mare::Params p;
+                p.matrix = true; p.range = r; p.mix = 1; p.color = 0; p.toneHz = 18000;
+                double best = 0; int at = 0;
+                for (int i = 0; i < 2000; ++i)
+                {
+                    float x = i == 0 ? 0.1f : 0.0f; float* d[] = { &x };
+                    f.process (d, 1, 1, p);
+                    if (std::abs (x) > best) { best = std::abs (x); at = i; }
+                }
+                const double want = mare::Flanger::targetDelayMs (r, true, 0), got = at * 1000.0 / fs;
+                checa (std::abs (got - want) < 0.07, "delay " + String (want, 2) + " ms " + String (fs), "medido " + String (got, 3));
+            }
+        }
+        {   // Color no maximo com sinal alto nao pode disparar
+            mare::Flanger f; f.prepare (fs, 2); mare::Params p; p.color = 1; p.range = 1; p.rateHz = 10; p.toneHz = 18000;
+            double peak = 0, tail = 0; const int n = (int) fs * 6;
+            for (int i = 0; i < n; ++i)
+            {
+                float a = i < n / 2 ? rnd.nextFloat() * 2 - 1 : 0.0f, b = a; float* d[] = { &a, &b };
+                f.process (d, 2, 1, p); peak = std::max (peak, (double) std::abs (a));
+                if (i > n - 4800) tail = std::max (tail, (double) std::abs (a));
+            }
+            checa (std::isfinite (peak) && peak < 8 && tail < 1e-4, "Color maximo estavel " + String (fs), "pico " + String (peak, 2) + " cauda " + String (tail, 9));
+        }
+    }
+
+    {   // Profundidade do primeiro corte do pente e ganho no pico, com Color
+        mare::Params p; p.matrix = true; p.range = 0.5; p.color = 0; p.toneHz = 18000;
+        double notch = 99, fn = 0;
+        for (double hz = 250; hz < 550; hz += 5) { const double g = ganhoDb (48000, hz, p); if (g < notch) { notch = g; fn = hz; } }
+        checa (notch < -20, "primeiro corte", String (notch, 1) + " dB em " + String (fn) + " Hz");
+        double p0 = -99, p1 = -99;
+        for (double hz = 650; hz < 850; hz += 5) { p.color = 0; p0 = std::max (p0, ganhoDb (48000, hz, p)); p.color = 0.9; p1 = std::max (p1, ganhoDb (48000, hz, p)); }
+        checa (p1 > p0 + 6, "Color aumenta ressonancia", String (p0, 1) + " -> " + String (p1, 1) + " dB");
+    }
+
+    MareProcessor proc; Head head; proc.setPlayHead (&head);
+    juce::MidiBuffer midi;
+    const auto roda = [&] (int blocks, int bs, bool ruido)
+    {
+        juce::AudioBuffer<float> b (2, bs);
+        double maxErr = 0;
+        for (int k = 0; k < blocks; ++k)
+        {
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < bs; ++i) b.setSample (c, i, ruido ? rnd.nextFloat() - 0.5f : 0.3f);
+            juce::AudioBuffer<float> in (b);
+            proc.processBlock (b, midi);
+            head.ppq += bs / 48000.0 * head.bpm / 60.0;
+            if (k == blocks - 1) for (int i = 0; i < bs; ++i) maxErr = std::max (maxErr, (double) std::abs (b.getSample (0, i) - in.getSample (0, i)));
+        }
+        return maxErr;
+    };
+    proc.prepareToPlay (48000, 256);
+    {   // Sync: mesmo ponto da musica, mesmo ponto da varredura
+        set (proc, "sync", 1); set (proc, "division", 3);
+        head.ppq = 0; roda (200, 256, true); const double a = proc.delayMsForUi;
+        head.ppq = 400; roda (200, 256, true); const double b = proc.delayMsForUi;
+        checa (std::abs (a - b) < 0.01, "sync repete a varredura", String (a, 4) + " / " + String (b, 4));
+        set (proc, "sync", 0);
+    }
+    checa (roda (4, 1000, true) > 0.001, "bloco maior que o combinado");
+    set (proc, "bypass", 1);
+    checa (roda (20, 256, true) == 0.0, "bypass identico a entrada");
+    set (proc, "bypass", 0);
+    {
+        set (proc, "color", 0.8f); juce::MemoryBlock m; proc.getStateInformation (m);
+        MareProcessor outro; outro.setStateInformation (m.getData(), (int) m.getSize());
+        checa (std::abs (outro.state.getRawParameterValue ("color")->load() - 0.8f) < 1e-4, "salva e recupera estado");
+    }
+    {
+        const double t0 = juce::Time::getMillisecondCounterHiRes(); roda (48000 * 20 / 256, 256, true);
+        const double pct = (juce::Time::getMillisecondCounterHiRes() - t0) / 20000.0 * 100.0;
+        checa (pct < 10, "uso de CPU", String (pct, 2) + " % de um nucleo");
+    }
+
+    if (argc > 1)
+    {   // Imagem da interface e um audio de exemplo
+        const juce::File dir { String (argv[1]) };
+        set (proc, "color", 0.6f);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+        juce::PNGImageFormat png; const auto img = dir.getChildFile ("interface.png"); img.deleteFile();
+        juce::FileOutputStream s (img);
+        png.writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), s);
+    }
+    std::cout << (falhas == 0 ? "TUDO OK" : "HOUVE FALHAS") << std::endl;
+    return falhas == 0 ? 0 : 1;
+}

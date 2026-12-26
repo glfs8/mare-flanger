@@ -1,0 +1,29 @@
+name: Compilar para Mac
+on: [push, workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: |
+          cmake -B build -G Xcode -DCOMPILAR_TESTES=ON "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          cmake --build build --config Release
+      - name: Testes de audio
+        run: |
+          "$(find build -name MareTestes -type f -path '*Release*' | head -1)"
+      - name: Assinar, validar e empacotar
+        run: |
+          OUT=build/MareFlanger_artefacts/Release
+          codesign --force --deep -s - "$OUT/VST3/Mare Flanger.vst3"
+          codesign --force --deep -s - "$OUT/AU/Mare Flanger.component"
+          mkdir -p ~/Library/Audio/Plug-Ins/Components pacote
+          cp -R "$OUT/AU/Mare Flanger.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Mflg Gfar
+          cp -R "$OUT/VST3/Mare Flanger.vst3" "$OUT/AU/Mare Flanger.component" pacote/
+          ditto -c -k pacote MareFlanger-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MareFlanger-mac
+          path: MareFlanger-mac.zip
