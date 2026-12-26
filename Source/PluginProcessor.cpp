@@ -3,8 +3,6 @@
 
 const juce::StringArray MareProcessor::divisionNames { "8 compassos", "4 compassos", "2 compassos",
                                                        "1 compasso", "1/2", "1/4", "1/8" };
-// Em seminimas, considerando 4/4
-static constexpr double divisionBeats[] = { 32, 16, 8, 4, 2, 1, 0.5 };
 
 static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
 {
@@ -121,6 +119,7 @@ void MareProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         }
     }
     delayMsForUi = (float) flanger.currentDelayMs();
+    phaseForUi = (float) flanger.currentPhase();
 }
 
 void MareProcessor::getStateInformation (juce::MemoryBlock& dest)

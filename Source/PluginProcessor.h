@@ -13,7 +13,7 @@ public:
     using AudioProcessor::processBlock;
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
-    const juce::String getName() const override { return "Mare Flanger"; }
+    const juce::String getName() const override { return "Mare"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     double getTailLengthSeconds() const override { return 0.5; }
@@ -27,8 +27,10 @@ public:
     juce::AudioProcessorParameter* getBypassParameter() const override { return state.getParameter ("bypass"); }
 
     static const juce::StringArray divisionNames;
+    // Em seminimas, considerando 4/4
+    static constexpr double divisionBeats[] = { 32, 16, 8, 4, 2, 1, 0.5 };
     juce::AudioProcessorValueTreeState state;
-    std::atomic<float> delayMsForUi { 1.3f };
+    std::atomic<float> delayMsForUi { 1.3f }, phaseForUi { 0.0f };
 
 private:
     float get (const char* id) const { return state.getRawParameterValue (id)->load(); }

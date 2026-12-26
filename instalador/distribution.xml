@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-    <title>Mare Flanger</title>
+    <title>Marè</title>
     <!-- Instala so para o usuario atual, em ~/Library, sem pedir senha de administrador -->
     <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
     <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
     <volume-check><allowed-os-versions><os-version min="11.0"/></allowed-os-versions></volume-check>
     <choices-outline><line choice="plugin"/></choices-outline>
-    <choice id="plugin" title="Mare Flanger (VST3 e AU)"><pkg-ref id="com.georgefaria.mareflanger.pkg"/></choice>
+    <choice id="plugin" title="Marè (VST3 e AU)"><pkg-ref id="com.georgefaria.mareflanger.pkg"/></choice>
     <pkg-ref id="com.georgefaria.mareflanger.pkg">componente.pkg</pkg-ref>
 </installer-gui-script>

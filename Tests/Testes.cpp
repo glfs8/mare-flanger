@@ -134,13 +134,23 @@ int main (int argc, char** argv)
     }
 
     if (argc > 1)
-    {   // Imagem da interface e um audio de exemplo
+    {   // Imagens da interface
         const juce::File dir { String (argv[1]) };
-        set (proc, "color", 0.6f);
-        std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
-        juce::PNGImageFormat png; const auto img = dir.getChildFile ("interface.png"); img.deleteFile();
-        juce::FileOutputStream s (img);
-        png.writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f), s);
+        const auto foto = [&] (const char* nome, int largura)
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor());
+            ed->setSize (largura, largura * MareFace::H / MareFace::W);
+            juce::PNGImageFormat png; const auto img = dir.getChildFile (nome); img.deleteFile();
+            juce::FileOutputStream s (img);
+            png.writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f), s);
+        };
+        const auto vai = [&] (double ppq) { head.ppq = ppq; roda (1, 256, true); };
+        set (proc, "color", 0.6f); set (proc, "sync", 1); set (proc, "division", 2);
+        vai (5.2); foto ("sync2.png", 880);
+        set (proc, "division", 0); vai (9); foto ("sync8.png", 528);
+        set (proc, "sync", 0); set (proc, "range", 0.3f); roda (1, 256, true); foto ("livre.png", 880);
+        set (proc, "matrix", 1); set (proc, "range", 0.7f); roda (1, 256, true); foto ("matrix.png", 880);
+        set (proc, "matrix", 0); set (proc, "bypass", 1); foto ("bypass.png", 880);
     }
     std::cout << (falhas == 0 ? "TUDO OK" : "HOUVE FALHAS") << std::endl;
     return falhas == 0 ? 0 : 1;

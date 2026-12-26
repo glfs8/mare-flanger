@@ -170,6 +170,7 @@ public:
         }
     }
 
+    double currentPhase() const { return phase; }
     double currentDelayMs() const { return delayMs; }
 
 private:

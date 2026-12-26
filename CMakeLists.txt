@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(MareFlanger VERSION 0.1.0 LANGUAGES C CXX)
+project(MareFlanger VERSION 0.2.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
@@ -23,8 +23,13 @@ if(APPLE)
     list(APPEND FORMATOS AU)
 endif()
 
+juce_add_binary_data(MareFontes SOURCES Fontes/Shrikhand-Regular.ttf Fontes/Archivo-Bold.ttf)
+
+# PRODUCT_NAME, BUNDLE_ID e PLUGIN_CODE ficam iguais: assim a versao nova substitui a antiga
+# e os projetos ja salvos continuam abrindo. O host mostra PLUGIN_NAME.
 juce_add_plugin(MareFlanger
     PRODUCT_NAME "Mare Flanger"
+    PLUGIN_NAME "Mare"
     COMPANY_NAME "George Faria"
     BUNDLE_ID com.georgefaria.mareflanger
     PLUGIN_MANUFACTURER_CODE Gfar
@@ -38,7 +43,7 @@ target_sources(MareFlanger PRIVATE Source/PluginProcessor.cpp Source/PluginEdito
 target_compile_definitions(MareFlanger PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(MareFlanger
-    PRIVATE juce::juce_audio_utils
+    PRIVATE juce::juce_audio_utils MareFontes
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags)
 
 if(COMPILAR_TESTES)
@@ -46,6 +51,6 @@ if(COMPILAR_TESTES)
     target_sources(MareTestes PRIVATE Tests/Testes.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
     target_include_directories(MareTestes PRIVATE Source)
     target_compile_definitions(MareTestes PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
-        JucePlugin_Name="Mare Flanger")
-    target_link_libraries(MareTestes PRIVATE juce::juce_audio_utils juce::juce_recommended_config_flags)
+        JucePlugin_Name="Mare")
+    target_link_libraries(MareTestes PRIVATE juce::juce_audio_utils MareFontes juce::juce_recommended_config_flags)
 endif()
