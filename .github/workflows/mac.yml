@@ -12,18 +12,25 @@ jobs:
       - name: Testes de audio
         run: |
           "$(find build -name MareTestes -type f -path '*Release*' | head -1)"
-      - name: Assinar, validar e empacotar
+      - name: Assinar e criar instalador
         run: |
           OUT=build/MareFlanger_artefacts/Release
           codesign --force --deep -s - "$OUT/VST3/Mare Flanger.vst3"
           codesign --force --deep -s - "$OUT/AU/Mare Flanger.component"
-          mkdir -p ~/Library/Audio/Plug-Ins/Components pacote
-          cp -R "$OUT/AU/Mare Flanger.component" ~/Library/Audio/Plug-Ins/Components/
+          VERSAO="0.1.${{ github.run_number }}" ./instalador/criar-pkg.sh "$OUT" "Instalar Mare Flanger.pkg"
+      - name: Testar a instalacao
+        run: |
+          P=~/Library/Audio/Plug-Ins
+          for vez in 1 2; do
+            rm -rf "$P/VST3/Mare Flanger.vst3" "$P/Components/Mare Flanger.component"
+            installer -pkg "Instalar Mare Flanger.pkg" -target CurrentUserHomeDirectory
+            codesign --verify --deep --strict "$P/VST3/Mare Flanger.vst3"
+            codesign --verify --deep --strict "$P/Components/Mare Flanger.component"
+          done
+          ls -ld "$P/VST3/Mare Flanger.vst3" "$P/Components/Mare Flanger.component"
           killall -9 AudioComponentRegistrar || true
           auval -v aufx Mflg Gfar
-          cp -R "$OUT/VST3/Mare Flanger.vst3" "$OUT/AU/Mare Flanger.component" pacote/
-          ditto -c -k pacote MareFlanger-mac.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: MareFlanger-mac
-          path: MareFlanger-mac.zip
+          name: Instalar-Mare-Flanger
+          path: Instalar Mare Flanger.pkg

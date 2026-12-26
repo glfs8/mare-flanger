@@ -13,14 +13,9 @@ O script baixa o JUCE, compila e instala em `~/Library/Audio/Plug-Ins`. Depois, 
 ## Compilar pelo GitHub
 
 1. Crie um repositório e suba o conteúdo desta pasta, incluindo a pasta oculta `.github`.
-2. Na aba Actions, abra a execução e baixe `MareFlanger-mac`.
-3. Copie o `.vst3` para `~/Library/Audio/Plug-Ins/VST3` e o `.component` para `~/Library/Audio/Plug-Ins/Components`.
-4. Se o Mac bloquear, porque o plugin não é notarizado:
-
-```
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Mare Flanger.vst3"
-xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Mare Flanger.component"
-```
+2. Na aba Actions, abra a execução e baixe `Instalar-Mare-Flanger`.
+3. Abra o `Instalar Mare Flanger.pkg` e siga os passos. Ele instala VST3 e AU em `~/Library/Audio/Plug-Ins`.
+4. O instalador não é notarizado pela Apple. Se o Mac bloquear, vá em Ajustes do Sistema > Privacidade e Segurança e clique em Abrir Mesmo Assim.
 
 ## Controles
 
