@@ -32,7 +32,7 @@ O mar no meio do pedal mostra um ciclo inteiro da varredura: a altura é o tempo
 
 ## Presets
 
-A plaquinha no topo mostra o preset atual. As setas passam pro anterior e pro próximo, e clicar no nome abre o menu. Um ponto vermelho avisa que você mexeu e ainda não salvou.
+O nome embaixo do logo é o preset atual. As setas passam pro anterior e pro próximo, e clicar no nome abre o menu. Um ponto vermelho avisa que você mexeu e ainda não salvou.
 
 No menu, clicar num nome já carrega, e ele fica aberto pra comparar. **Save** regrava o seu preset atual, **Save as** cria um novo, **Delete** pede confirmação e manda pro Lixo, e **Folder** abre a pasta dos arquivos (`~/Library/Audio/Presets/George Faria/Mare`). Pra levar presets pra outro computador, copie os arquivos `.mare`.
 

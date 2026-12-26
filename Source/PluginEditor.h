@@ -112,7 +112,7 @@ struct LookBar : juce::Component, juce::SettableTooltipClient
     juce::RangedAudioParameter *volts = nullptr, *width = nullptr;
 };
 
-// Plaquinha do topo: setas trocam de preset, o meio abre o menu
+// Nome do preset, riscado embaixo do logo: setas trocam, o nome abre o menu
 struct PresetSign : juce::Component, juce::SettableTooltipClient
 {
     explicit PresetSign (Presets& p) : presets (p) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
@@ -126,6 +126,7 @@ struct PresetSign : juce::Component, juce::SettableTooltipClient
 
 private:
     juce::String shown;
+    int arrowsAt = 40;
     bool changed = false;
 };
 

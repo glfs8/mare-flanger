@@ -431,27 +431,30 @@ void PresetSign::update()
 void PresetSign::paint (Graphics& g)
 {
     use (*look);
-    look->pieces.draw (g, "sign", 0, 0);
+    constexpr float cx = 145, base = 18, room = 200, size = 14;
+    auto t = label (*look, shown, 0, 0, size);
+    const auto b = t.getBounds();
+    const float fit = jmin (1.0f, room / jmax (1.0f, b.getWidth())), half = b.getWidth() * fit * 0.5f;
+    t.applyTransform (AffineTransform::translation (-b.getCentreX(), 0).scaled (fit).translated (cx, base));
+    const float away = half + 16, mid = base - size * 0.36f;
+    arrowsAt = (int) half + 8;
     for (float side : { -1.0f, 1.0f })
     {
         Path a;
-        a.addTriangle (114 + side * 78, 9, 114 + side * 78, 20, 114 + side * 87, 14.5f);
+        a.addTriangle (cx + side * away, mid - 4, cx + side * away, mid + 4, cx + side * (away + 6.5f), mid);
         g.setColour (kRed);
         g.fillPath (shaky (a, 0.3f));
     }
-    auto t = label (*look, shown, 0, 0, 15);
-    const auto b = t.getBounds();
-    const float fit = jmin (1.0f, 134.0f / jmax (1.0f, b.getWidth()));
-    t.applyTransform (AffineTransform::translation (-b.getCentreX(), 0).scaled (fit).translated (114, 20));
-    carve (g, t, kPaper);
-    if (changed) { g.setColour (kRed); g.fillEllipse (jmin (180.0f, 119 + b.getWidth() * fit * 0.5f), 8, 5, 5); } // mexeu e nao salvou
+    carve (g, t, themes::all[look->theme]);
+    if (changed) { g.setColour (kRed); g.fillEllipse (cx + half + 2.5f, mid - 5.5f, 4, 4); } // mexeu e nao salvou
 }
 
 void PresetSign::mouseUp (const MouseEvent& e)
 {
-    if (! e.mouseWasClicked() || e.y > 29) return;
-    if (e.x < 50) presets.step (-1);
-    else if (e.x > 178) presets.step (1);
+    if (! e.mouseWasClicked()) return;
+    // as setas acompanham o tamanho do nome
+    if (e.x < 145 - arrowsAt) presets.step (-1);
+    else if (e.x > 145 + arrowsAt) presets.step (1);
     else toggleMenu();
     update();
 }
@@ -750,7 +753,7 @@ MareFace::MareFace (MareProcessor& p)
     addChildComponent (menu);
     addAndMakeVisible (sign);
     menu.setBounds (0, 0, W, H);
-    sign.setBounds (326, 0, 228, 40);
+    sign.setBounds (40, 512, 290, 28);
     for (int i = 0; i < 6; ++i) knobs[i].place (i);
     matrix.setBounds (348, 388, 96, 154);
     sync.setBounds (438, 388, 96, 154);
