@@ -242,6 +242,19 @@ int main (int argc, char** argv)
         proc.presets.load (0); set (proc, "sync", 1); set (proc, "color", 0.6f);
         set (proc, "width", 2); set (proc, "voltage", 1);
         veste (0); foto ("ping_m.png", 880);
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor()); auto& pedal = dynamic_cast<MareEditor*> (ed.get())->pedal(); auto& k = pedal.knob (2).hint;
+            checa (k.alpha() == 0.0f, "textos comecam escondidos");
+            pedal.showHints(); checa (k.alpha() == 1.0f, "texto aparece ao mexer");
+            juce::PNGImageFormat png; const auto f = dir.getChildFile ("mexendo.png"); f.deleteFile(); juce::FileOutputStream s (f);
+            png.writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f), s);
+            for (int i = 0; i < 38; ++i) pedal.tickHints();
+            checa (k.alpha() > 0.3f && k.alpha() < 0.7f, "texto some aos poucos");
+            for (int i = 0; i < 20; ++i) pedal.tickHints();
+            checa (k.alpha() == 0.0f, "texto escondido de novo");
+            k.hold(); for (int i = 0; i < 200; ++i) pedal.tickHints();
+            checa (k.alpha() == 1.0f, "texto fica enquanto segura");
+        }
         veste (4);
         set (proc, "sync", 0); set (proc, "range", 0.3f); set (proc, "rate", 6); set (proc, "color", 0.95f); set (proc, "mix", 0.2f); set (proc, "output", -14); set (proc, "tone", 3000); roda (1, 256, true); foto ("m_livre.png", 880);
         set (proc, "matrix", 1); set (proc, "range", 0.7f); roda (1, 256, true); foto ("m_matrix.png", 880);

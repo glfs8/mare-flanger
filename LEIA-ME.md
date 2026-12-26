@@ -19,6 +19,8 @@ O script baixa o JUCE, compila e instala em `~/Library/Audio/Plug-Ins`. Depois, 
 
 ## Controles
 
+O valor de cada knob e os nomes Matrix, Sync e Bars só aparecem enquanto você mexe no controle.
+
 - **Rate**: velocidade da varredura
 - **Range**: distância entre o delay mínimo e o máximo. Em Filter Matrix, escolhe o delay fixo
 - **Color**: realimentação

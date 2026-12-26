@@ -161,18 +161,30 @@ void FaceKnob::paint (Graphics& g)
     use (*look);
     const float v = (float) valueToProportionOfLength (getValue());
     const auto prefix = String (asleep ? "z" : (idle ? "i" : "k")) + String ((int) who) + "_";
-    const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
-    const auto t = (idle ? idleText : getTextFromValue (getValue())).toUpperCase();
-    carve (g, arcText (look->text (kLetter), t, c, 81, true, 1.0f), themes::all[look->theme], asleep ? 0.5f : 1.0f);
+    if (const float alpha = hint.alpha(); alpha > 0)
+    {
+        const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
+        const auto t = (idle ? idleText : getTextFromValue (getValue())).toUpperCase();
+        carve (g, arcText (look->text (kLetter), t, c, 81, true, 1.0f), themes::all[look->theme], alpha);
+    }
     look->pieces.draw (g, look->pieces.frame (prefix, v), 0, 0);
 }
 
 //==============================================================================
+// Nome da chave, riscado embaixo dela
+static void paintName (Graphics& g, const Component& c, const MareLook& look, const String& name, float x, float alpha)
+{
+    if (alpha <= 0) return;
+    const auto p = onClay (x, 533) - c.getPosition().toFloat();
+    carve (g, straightText (look.text (kLetter * 0.94f), name, p.x, p.y), themes::all[look.theme], alpha);
+}
+
 void LeverSwitch::paintButton (Graphics& g, bool, bool)
 {
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
     look->pieces.draw (g, String (green ? "syn" : "mat") + (getToggleState() ? "1" : "0"), 0, 0);
     g.endTransparencyLayer();
+    paintName (g, *this, *look, green ? "SYNC" : "MATRIX", green ? 482.0f : 392.0f, hint.alpha());
 }
 
 void Stomp::paintButton (Graphics& g, bool, bool down)
@@ -192,6 +204,7 @@ void BarsKnob::set (int i) { att.setValueAsCompleteGesture ((float) jlimit (0, M
 
 void BarsKnob::mouseUp (const MouseEvent& e)
 {
+    hint.release();
     if (! isEnabled() || ! e.mouseWasClicked()) return;
     if (e.x < getWidth() / 3) return set (index - 1);
     if (e.x > getWidth() * 2 / 3) return set (index + 1);
@@ -210,6 +223,7 @@ void BarsKnob::paint (Graphics& g)
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
     look->pieces.draw (g, "sel" + String (index), 22, 16);
     g.endTransparencyLayer();
+    paintName (g, *this, *look, "BARS", 600, hint.alpha());
 }
 
 //==============================================================================
@@ -738,9 +752,9 @@ MareFace::MareFace (MareProcessor& p)
     menu.setBounds (0, 0, W, H);
     sign.setBounds (326, 0, 228, 40);
     for (int i = 0; i < 6; ++i) knobs[i].place (i);
-    matrix.setBounds (348, 388, 96, 144);
-    sync.setBounds (438, 388, 96, 144);
-    division.setBounds (534, 400, 136, 116);
+    matrix.setBounds (348, 388, 96, 154);
+    sync.setBounds (438, 388, 96, 154);
+    division.setBounds (534, 400, 136, 142);
     bypass.setBounds (732, 388, 128, 132);
     lookBar.setBounds (40, 392, 300, 26);
     setSize (W, H);
@@ -764,6 +778,20 @@ void MareFace::applyLook()
     repaint();
 }
 
+void MareFace::tickHints()
+{
+    for (auto& k : knobs) if (k.hint.tick()) k.repaint();
+    for (auto* b : { &matrix, &sync }) if (b->hint.tick()) b->repaint();
+    if (division.hint.tick()) division.repaint();
+}
+
+void MareFace::showHints()
+{
+    for (auto& k : knobs) k.hint.release();
+    matrix.hint.release(); sync.hint.release(); division.hint.release();
+    repaint();
+}
+
 void MareFace::timerCallback()
 {
     if ((int) proc.state.state.getProperty ("theme", 0) != look.theme)
@@ -776,6 +804,7 @@ void MareFace::timerCallback()
         const String t = m ? "off" : "synced";
         if (k.asleep != off || k.idle != idle || k.idleText != t) { k.asleep = off; k.idle = idle; k.idleText = t; k.setEnabled (! idle); k.repaint(); }
     }
+    tickHints();
     sync.setEnabled (! m);
     division.setEnabled (! m && s);
     if (++ticks % 8 == 0) { sign.update(); if (menu.isVisible() && ! menu.isMouseButtonDown()) menu.repaint(); }
@@ -819,7 +848,6 @@ void MareFace::paintBackground (Graphics& g)
         all.addPath (arcText (look.text (kLetter), knobs[i].label.toUpperCase(), c, 73, false, 1.0f));
     }
     const auto put = [&] (const String& s, float x, float y, float k) { const auto p = onClay (x, y); all.addPath (straightText (look.text (kLetter * k), s, p.x, p.y)); };
-    put ("MATRIX", 392, 533, 0.94f); put ("SYNC", 482, 533, 0.94f); put ("BARS", 600, 533, 0.94f);
     for (int k = 0; k < MareProcessor::divisionNames.size(); ++k)
     {
         const float a = (-120.0f + 40.0f * (float) k) * pi / 180;

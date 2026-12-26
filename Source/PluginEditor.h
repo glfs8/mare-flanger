@@ -12,6 +12,21 @@ struct MareLook : juce::LookAndFeel_V4
     mutable ClayCache pieces;
 };
 
+// Texto que so aparece enquanto se mexe no controle, e some suave depois de soltar
+class Hint
+{
+public:
+    void hold() { held = true; left = kStay + kFade; }
+    void release() { held = false; left = kStay + kFade; }
+    bool tick() { return ! held && left > 0 && --left < kFade; } // true quando precisa redesenhar
+    float alpha() const { return juce::jlimit (0.0f, 1.0f, (float) left / (float) kFade); }
+
+private:
+    static constexpr int kStay = 32, kFade = 12; // quadros do relogio de 40 Hz: 0.8 s e 0.3 s
+    int left = 0;
+    bool held = false;
+};
+
 // Knob com cara: o nariz aponta o valor. Nome e valor gravados em volta.
 struct FaceKnob : juce::Slider
 {
@@ -23,12 +38,20 @@ struct FaceKnob : juce::Slider
     const MareLook* look = nullptr;
     bool asleep = false, idle = false; // bypass; sem efeito no momento
     juce::String label, idleText;
+
+    void mouseDown (const juce::MouseEvent& e) override { hint.hold(); repaint(); juce::Slider::mouseDown (e); }
+    void mouseUp (const juce::MouseEvent& e) override { hint.release(); juce::Slider::mouseUp (e); }
+    void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { hint.release(); repaint(); juce::Slider::mouseWheelMove (e, w); }
+    Hint hint;
 };
 
 // Alavanca: pra cima ligado, pra baixo desligado
 struct LeverSwitch : juce::ToggleButton
 {
     void paintButton (juce::Graphics&, bool, bool) override;
+    void mouseDown (const juce::MouseEvent& e) override { hint.hold(); repaint(); juce::ToggleButton::mouseDown (e); }
+    void mouseUp (const juce::MouseEvent& e) override { hint.release(); juce::ToggleButton::mouseUp (e); }
+    Hint hint;
     bool green = false;
     const MareLook* look = nullptr;
 };
@@ -44,8 +67,10 @@ struct BarsKnob : juce::Component, juce::SettableTooltipClient
 {
     explicit BarsKnob (juce::RangedAudioParameter&);
     void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { hint.hold(); repaint(); }
     void mouseUp (const juce::MouseEvent&) override;
     void set (int);
+    Hint hint;
     juce::ParameterAttachment att;
     int index = 0;
     const MareLook* look = nullptr;
@@ -148,6 +173,9 @@ public:
     ~MareFace() override;
     void paint (juce::Graphics&) override;
     PresetMenu& presetMenu() { return menu; }
+    FaceKnob& knob (int i) { return knobs[i]; }
+    void showHints();
+    void tickHints();
 
 private:
     using APVTS = juce::AudioProcessorValueTreeState;
