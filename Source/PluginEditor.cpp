@@ -4,8 +4,10 @@
 namespace
 {
 using namespace juce;
-const Colour kInk (0xff1d1410), kCream (0xfff6e7c4), kWhite (0xfffffaf0), kTeal (0xff2f7f7c), kTealDark (0xff17494d),
-             kRed (0xffc9402a), kPink (0xffd98c86), kGreen (0xff8b9a4a), kBrown (0xffb8742f), kShadow (0x80502a0c);
+const Colour kInk (0xff1d1410), kCream (0xfff6e7c4), kWhite (0xfffffaf0), kTeal (0xff1f6f78), kTealDark (0xff17494d),
+             kRed (0xffd1493f), kPink (0xffd98c86), kGreen (0xff8b9a4a), kBrown (0xffb8742f), kShadow (0x80502a0c);
+// Ajuste vindo da bancada de design
+constexpr float kLetter = 18.0f;
 constexpr float pi = MathConstants<float>::pi;
 
 Path svg (const char* d) { return Drawable::parseSVGPath (d); }
@@ -50,13 +52,8 @@ void engrave (Graphics& g, const Path& p, float alpha = 1.0f)
 {
     g.setColour (Colour (0xffffe7a6).withAlpha (0.85f * alpha));
     g.fillPath (p, AffineTransform::translation (0.7f, 1.5f));
-    g.setColour (Colour (0xff3a2114).withAlpha (alpha));
+    g.setColour (Colour (0xff2b170d).withAlpha (alpha));
     g.fillPath (p);
-    g.saveState();
-    g.reduceClipRegion (p);
-    g.setColour (Colour (0xff120a06).withAlpha (alpha));
-    g.strokePath (p, PathStrokeType (1.7f), AffineTransform::translation (0.3f, 0.6f));
-    g.restoreState();
 }
 
 Path textPath (const Font& f, const String& s)
@@ -165,7 +162,7 @@ void snore (Graphics& g, const MareLook& look, float x, float y, float s)
 
 //==============================================================================
 MareLook::MareLook()
-    : face (Typeface::createSystemTypefaceFor (BinaryData::NationalParkExtraBold_ttf, BinaryData::NationalParkExtraBold_ttfSize))
+    : face (Typeface::createSystemTypefaceFor (BinaryData::MargarineRegular_ttf, BinaryData::MargarineRegular_ttfSize))
 {
     setColour (PopupMenu::backgroundColourId, kCream);
     setColour (PopupMenu::textColourId, kInk);
@@ -223,7 +220,7 @@ void FaceKnob::paint (Graphics& g)
         water.startNewSubPath (cx - 42, top);
         for (int i = 0; i <= 20; ++i) water.lineTo (cx - 42 + 4.2f * (float) i, top + 2.4f * std::sin ((float) i * 0.95f));
         water.lineTo (cx + 42, cy + 42); water.lineTo (cx - 42, cy + 42); water.closeSubPath();
-        ink (g, water, kTeal.brighter (0.15f), 3.0f);
+        ink (g, water, kTeal.interpolatedWith (Colours::white, 0.15f), 3.0f);
         g.restoreState();
     }
     shade (g, head);
@@ -324,9 +321,9 @@ void FaceKnob::paint (Graphics& g)
     if (asleep) snore (g, *look, cx + 16, cy + 8, 15);
 
     // nome e valor fecham o circulo
-    engrave (g, arcText (look->text (25), label, c, 71, false, 1.3f));
+    engrave (g, arcText (look->text (kLetter), label, c, 71, false, 1.3f));
     const auto t = idle ? idleText : getTextFromValue (getValue());
-    engrave (g, arcText (look->text (25), t, c, 80, true, 0.9f), asleep ? 0.55f : 1.0f);
+    engrave (g, arcText (look->text (kLetter), t, c, 80, true, 0.9f), asleep ? 0.55f : 1.0f);
 }
 
 //==============================================================================
@@ -410,10 +407,10 @@ void Ribbon::paint (Graphics& g)
 {
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.45f);
     g.addTransform (AffineTransform::translation ((float) getWidth() * 0.5f, 42));
-    ink (g, shaky (svg ("M-62 -8L-40 -14L-40 26L-64 30L-52 12ZM62 -8L40 -14L40 26L64 30L52 12Z")), Colour (0xffa23320), 5);
+    ink (g, shaky (svg ("M-62 -8L-40 -14L-40 26L-64 30L-52 12ZM62 -8L40 -14L40 26L64 30L52 12Z")), kRed.interpolatedWith (Colours::black, 0.2f), 5);
     ink (g, shaky (svg ("M-50 -24Q0 -36 50 -24L50 17Q0 5 -50 17Z")), kRed, 5.5f);
     const auto name = MareProcessor::divisionNames[index].upToFirstOccurrenceOf (" ", false, false);
-    auto t = straightText (look->text (name.length() > 1 ? 26.0f : 34.0f), name, 0, name.length() > 1 ? 3.0f : 6.0f);
+    auto t = straightText (look->text (name.length() > 1 ? 28.0f : 36.0f), name, 0, name.length() > 1 ? 4.0f : 7.0f);
     line (g, t, 5);
     g.setColour (kCream);
     g.fillPath (t);
@@ -472,9 +469,9 @@ void Sea::drawSea (Graphics& g)
         ink (g, shaky (p, 0.7f), off ? c.interpolatedWith (Colour (0xff9a7a4a), 0.4f) : c, 5);
         line (g, foam, 2.8f, hi.withAlpha (0.7f));
     };
-    band (0, 33, kTeal, Colour (0xff8fc9bd), 2.4f, 0);
+    band (0, 33, kTeal, kTeal.interpolatedWith (Colours::white, 0.5f), 2.4f, 0);
     band (31, 24, kCream, Colours::white, 2.2f, 2);
-    band (53, 18, kRed, Colour (0xffeb8a6b), 1.8f, 4);
+    band (53, 18, kRed, kRed.interpolatedWith (Colours::white, 0.4f), 1.8f, 4);
 
     if (! off)
         for (float x : { 158.0f, 330.0f, 648.0f, 772.0f })
@@ -614,9 +611,9 @@ void MareFace::paint (Graphics& g)
 {
     g.setImageResamplingQuality (Graphics::highResamplingQuality);
     g.drawImage (background, getLocalBounds().toFloat());
-    engrave (g, straightText (look.text (22), "matrix", 410, 530));
-    engrave (g, straightText (look.text (22), "sync", 502, 530));
-    engrave (g, straightText (look.text (22), "bars", 624, 530));
+    engrave (g, straightText (look.text (kLetter * 0.86f), "matrix", 410, 536));
+    engrave (g, straightText (look.text (kLetter * 0.86f), "sync", 502, 536));
+    engrave (g, straightText (look.text (kLetter * 0.86f), "bars", 624, 536));
 }
 
 void MareFace::paintOverChildren (Graphics& g)

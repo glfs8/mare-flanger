@@ -34,4 +34,4 @@ As constantes ficam no topo de `Source/FlangerDSP.h`. A faixa de delay vem de um
 
 ## Licença
 
-Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. A fonte National Park usa a SIL Open Font License (veja `Arte`).
+Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. A fonte Margarine usa a SIL Open Font License (veja `Arte`).
