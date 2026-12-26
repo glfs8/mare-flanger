@@ -1,8 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-const juce::StringArray MareProcessor::divisionNames { "8 compassos", "4 compassos", "2 compassos",
-                                                       "1 compasso", "1/2", "1/4", "1/8" };
+const juce::StringArray MareProcessor::divisionNames { "8 bars", "4 bars", "2 bars",
+                                                       "1 bar", "1/2", "1/4", "1/8" };
 
 static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
 {
@@ -11,7 +11,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     using B = AudioParameterBool;
     const auto id = [] (const char* s) { return ParameterID { s, 1 }; };
     const auto pct = AudioParameterFloatAttributes()
-        .withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + " %"; })
+        .withStringFromValueFunction ([] (float v, int) { return String (roundToInt (v * 100.0f)) + "%"; })
         .withValueFromStringFunction ([] (const String& s) { return s.getFloatValue() / 100.0f; });
     const auto unit = [] (const char* u, int decimals)
     {
@@ -28,14 +28,14 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     l.add (std::make_unique<F> (id ("color"), "Color", NormalisableRange<float> (0, 1), 0.5f, pct));
     l.add (std::make_unique<F> (id ("tone"),  "Tone",  tone, 10000.0f,
         AudioParameterFloatAttributes()
-            .withStringFromValueFunction ([] (float v, int) { return String (v / 1000.0f, 1) + " kHz"; })
+            .withStringFromValueFunction ([] (float v, int) { return String (v / 1000.0f, v < 9950.0f ? 1 : 0) + " kHz"; })
             .withValueFromStringFunction ([] (const String& s)
                 { const float v = s.getFloatValue(); return v < 100.0f ? v * 1000.0f : v; })));
     l.add (std::make_unique<F> (id ("mix"),   "Mix",   NormalisableRange<float> (0, 1), 0.5f, pct));
     l.add (std::make_unique<F> (id ("output"), "Output", NormalisableRange<float> (-18, 12), 0.0f, unit ("dB", 1)));
     l.add (std::make_unique<B> (id ("matrix"), "Filter Matrix", false));
     l.add (std::make_unique<B> (id ("sync"), "Sync", false));
-    l.add (std::make_unique<AudioParameterChoice> (id ("division"), "Divisao", MareProcessor::divisionNames, 2));
+    l.add (std::make_unique<AudioParameterChoice> (id ("division"), "Division", MareProcessor::divisionNames, 2));
     l.add (std::make_unique<B> (id ("bypass"), "Bypass", false));
     return l;
 }

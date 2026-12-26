@@ -148,7 +148,7 @@ int main (int argc, char** argv)
         set (proc, "color", 0.6f); set (proc, "sync", 1); set (proc, "division", 2);
         vai (5.2); foto ("sync2.png", 880);
         set (proc, "division", 0); vai (9); foto ("sync8.png", 528);
-        set (proc, "sync", 0); set (proc, "range", 0.3f); roda (1, 256, true); foto ("livre.png", 880);
+        set (proc, "sync", 0); set (proc, "range", 0.3f); set (proc, "rate", 6); set (proc, "color", 0.95f); set (proc, "mix", 0.2f); set (proc, "output", -14); set (proc, "tone", 3000); roda (1, 256, true); foto ("livre.png", 880);
         set (proc, "matrix", 1); set (proc, "range", 0.7f); roda (1, 256, true); foto ("matrix.png", 880);
         set (proc, "matrix", 0); set (proc, "bypass", 1); foto ("bypass.png", 880);
     }
