@@ -3,11 +3,11 @@
 
 const Theme themes::all[themes::count] =
 {
-    { "Mint",    0xffa9cfae, 0xff1f6f78, 0xffd1493f, 0.56f, "fundo_mint_jpg" },
-    { "Mustard", 0xffe9b04a, 0xff1f6f78, 0xffc9402a, 0.62f, "fundo_mustard_jpg" },
-    { "Peach",   0xfff0b594, 0xff3d5a80, 0xffc23b4a, 0.62f, "fundo_peach_jpg" },
-    { "Sky",     0xffa9cbe0, 0xff28507a, 0xffe0693a, 0.60f, "fundo_sky_jpg" },
-    { "White",   0xffece9e2, 0xff5f7f90, 0xffd1493f, 0.74f, "fundo_white_jpg" },
+    { "Mint",    0xffa9cfae, 0xff1f6f78, 0xffd1493f, 0.56f },
+    { "Mustard", 0xffe9b04a, 0xff1f6f78, 0xffc9402a, 0.62f },
+    { "Peach",   0xfff0b594, 0xff3d5a80, 0xffc23b4a, 0.62f },
+    { "Sky",     0xffa9cbe0, 0xff28507a, 0xffe0693a, 0.60f },
+    { "White",   0xffece9e2, 0xff5f7f90, 0xffd1493f, 0.74f },
 };
 
 ClayPack::ClayPack()

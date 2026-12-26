@@ -6,8 +6,7 @@ struct Theme
 {
     const char* name;
     juce::uint32 panel, sea, red;
-    float ink;                 // quanto o risco na massinha escurece
-    const char* background;    // fundo da versao cartoon
+    float ink;                 // quanto o risco na massa escurece
 };
 
 namespace themes

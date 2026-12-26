@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(MareFlanger VERSION 0.7.0 LANGUAGES C CXX)
+project(MareFlanger VERSION 0.8.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
@@ -23,8 +23,7 @@ if(APPLE)
     list(APPEND FORMATOS AU)
 endif()
 
-juce_add_binary_data(MareArte SOURCES Arte/fundo_mint.jpg Arte/fundo_mustard.jpg Arte/fundo_peach.jpg
-    Arte/fundo_sky.jpg Arte/fundo_white.jpg Arte/massinha.bin Arte/Margarine-Regular.ttf)
+juce_add_binary_data(MareArte SOURCES Arte/massinha.bin Arte/Margarine-Regular.ttf)
 
 # PRODUCT_NAME, BUNDLE_ID e PLUGIN_CODE ficam iguais: assim a versao nova substitui a antiga
 # e os projetos ja salvos continuam abrindo. O host mostra PLUGIN_NAME.

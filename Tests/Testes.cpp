@@ -223,18 +223,17 @@ int main (int argc, char** argv)
         set (proc, "color", 0.6f); set (proc, "sync", 1); set (proc, "division", 2);
         vai (5.2); foto ("sync2.png", 880);
         set (proc, "division", 0); vai (9); foto ("sync8.png", 528);
-        const auto veste = [&] (int tema, bool massinha) { proc.state.state.setProperty ("theme", tema, nullptr); proc.state.state.setProperty ("clay", massinha, nullptr); };
+        const auto veste = [&] (int tema) { proc.state.state.setProperty ("theme", tema, nullptr); };
         set (proc, "division", 2); vai (5.2);
         for (int i = 0; i < 5; ++i)
         {
-            veste (i, false); foto (("cartoon" + String (i) + ".png").toRawUTF8(), 880);
-            veste (i, true);  foto (("massinha" + String (i) + ".png").toRawUTF8(), 880);
+            veste (i); foto (("massinha" + String (i) + ".png").toRawUTF8(), 880);
         }
         for (auto* n : { "Lagoa", "Verso limpo", "Refrao aberto" }) { set (proc, "color", proc.state.getRawParameterValue ("color")->load() + 0.03f); proc.presets.saveAs (n); }
-        for (int c = 0; c < 2; ++c)
+        for (int c = 0; c < 1; ++c)
             for (int modo = 0; modo < 2; ++modo)
             {
-                veste (0, c == 1); proc.presets.load (modo ? 2 : 11); set (proc, "mix", 0.45f);
+                veste (0); proc.presets.load (modo ? 2 : 11); set (proc, "mix", 0.45f);
                 std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor()); auto& menu = dynamic_cast<MareEditor*> (ed.get())->pedal().presetMenu();
                 menu.open(); if (modo) menu.askName();
                 juce::PNGImageFormat png; const auto f = dir.getChildFile ("menu" + String (c) + String (modo) + ".png"); f.deleteFile(); juce::FileOutputStream s (f);
@@ -242,17 +241,17 @@ int main (int argc, char** argv)
             }
         proc.presets.load (0); set (proc, "sync", 1); set (proc, "color", 0.6f);
         set (proc, "width", 2); set (proc, "voltage", 1);
-        veste (0, true); foto ("ping_m.png", 880); veste (0, false); foto ("ping_c.png", 880);
-        veste (4, true);
+        veste (0); foto ("ping_m.png", 880);
+        veste (4);
         set (proc, "sync", 0); set (proc, "range", 0.3f); set (proc, "rate", 6); set (proc, "color", 0.95f); set (proc, "mix", 0.2f); set (proc, "output", -14); set (proc, "tone", 3000); roda (1, 256, true); foto ("m_livre.png", 880);
         set (proc, "matrix", 1); set (proc, "range", 0.7f); roda (1, 256, true); foto ("m_matrix.png", 880);
         set (proc, "matrix", 0); set (proc, "bypass", 1); foto ("m_bypass.png", 880);
     }
     {   // O visual volta com o projeto
-        proc.state.state.setProperty ("theme", 4, nullptr); proc.state.state.setProperty ("clay", true, nullptr);
+        proc.state.state.setProperty ("theme", 4, nullptr);
         juce::MemoryBlock m; proc.getStateInformation (m);
         MareProcessor outro; outro.setStateInformation (m.getData(), (int) m.getSize());
-        checa ((int) outro.state.state.getProperty ("theme") == 4 && (bool) outro.state.state.getProperty ("clay"), "visual salvo no projeto");
+        checa ((int) outro.state.state.getProperty ("theme") == 4, "paleta salva no projeto");
     }
     std::cout << (falhas == 0 ? "TUDO OK" : "HOUVE FALHAS") << std::endl;
     return falhas == 0 ? 0 : 1;

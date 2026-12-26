@@ -34,13 +34,13 @@ A plaquinha no topo mostra o preset atual. As setas passam pro anterior e pro pr
 
 No menu, clicar num nome já carrega, e ele fica aberto pra comparar. **Save** regrava o seu preset atual, **Save as** cria um novo, **Delete** pede confirmação e manda pro Lixo, e **Folder** abre a pasta dos arquivos (`~/Library/Audio/Presets/George Faria/Mare`). Pra levar presets pra outro computador, copie os arquivos `.mare`.
 
-Presets guardam só o som: paleta, visual e bypass ficam como estão.
+Presets guardam só o som: paleta e bypass ficam como estão.
 
 ## Visual
 
-Acima do logo tem quatro trocas. Clique passa pra próxima opção, botão direito abre a lista.
+Acima do logo tem três trocas. Clique passa pra próxima opção, botão direito abre a lista.
 
-- **Paleta** (Mint, Mustard, Peach, Sky, White) e **visual** (cartoon ou massinha): só aparência, ficam salvos no projeto.
+- **Paleta** (Mint, Mustard, Peach, Sky, White): só aparência, fica salva no projeto.
 - **Tensão**: 10.45 V é a varredura calculada do esquema; 10.31 V é a medida num pedal real, que chega um pouco mais no agudo.
 - **Mono, Stereo, Ping**: no Stereo a direita anda um quarto de ciclo na frente. No Ping os lados vão em sentidos opostos e a realimentação cruza. Os barcos mostram cada lado.
 

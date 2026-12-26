@@ -9,7 +9,6 @@ struct MareLook : juce::LookAndFeel_V4
     juce::Font text (float px) const { return juce::Font (juce::FontOptions (face).withPointHeight (px)); }
     juce::Typeface::Ptr face;
     int theme = 0;
-    bool clay = false;
     mutable ClayCache pieces;
 };
 
@@ -18,7 +17,6 @@ struct FaceKnob : juce::Slider
 {
     enum Who { rate, range, color, tone, mix, output };
     void place (int index);
-    void paintClay (juce::Graphics&);
     void paint (juce::Graphics&) override;
     bool hitTest (int x, int y) override;
     Who who = rate;
@@ -27,8 +25,8 @@ struct FaceKnob : juce::Slider
     juce::String label, idleText;
 };
 
-// Mao de luva: pra cima ligado, pra baixo desligado
-struct GloveSwitch : juce::ToggleButton
+// Alavanca: pra cima ligado, pra baixo desligado
+struct LeverSwitch : juce::ToggleButton
 {
     void paintButton (juce::Graphics&, bool, bool) override;
     bool green = false;
@@ -41,10 +39,10 @@ struct Stomp : juce::ToggleButton
     const MareLook* look = nullptr;
 };
 
-// Faixa de compassos: setas trocam, o meio abre a lista
-struct Ribbon : juce::Component, juce::SettableTooltipClient
+// Seletor de compassos: os lados trocam, o meio abre a lista
+struct BarsKnob : juce::Component, juce::SettableTooltipClient
 {
-    explicit Ribbon (juce::RangedAudioParameter&);
+    explicit BarsKnob (juce::RangedAudioParameter&);
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void set (int);
@@ -64,32 +62,28 @@ struct Sea : juce::Component
     const MareLook* look = nullptr;
 
 private:
-    void drawSea (juce::Graphics&);
-    void paintClay (juce::Graphics&);
     int level() const;
     juce::Rectangle<int> boatArea (double) const;
-    void drawBoat (juce::Graphics&, double);
     double otherPhase() const;
     bool twoBoats() const;
     float value (const char* id) const { return proc.state.getRawParameterValue (id)->load(); }
-    juce::Image cache;
     juce::String key;
     juce::Rectangle<int> lastBoat, lastOther;
     double phase = 0;
 };
 
-// Quatro trocas pequenas: paleta e visual (so aparencia), tensao e mono/stereo/ping (som)
+// Tres trocas pequenas: paleta (so aparencia), tensao e mono/stereo/ping (som)
 struct LookBar : juce::Component, juce::SettableTooltipClient
 {
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     const MareLook* look = nullptr;
-    static constexpr int starts[] = { 0, 84, 180, 268, 344 };
-    int itemAt (int x) const { int i = 0; while (i < 3 && x >= starts[i + 1]) ++i; return i; }
+    static constexpr int starts[] = { 0, 100, 196, 300 };
+    int itemAt (int x) const { int i = 0; while (i < 2 && x >= starts[i + 1]) ++i; return i; }
     void set (int item, int index);
     int current (int item) const;
     juce::StringArray names (int item) const;
-    std::function<void (int theme, bool clay)> change;
+    std::function<void (int theme)> change;
     juce::RangedAudioParameter *volts = nullptr, *width = nullptr;
 };
 
@@ -153,7 +147,6 @@ public:
     explicit MareFace (MareProcessor&);
     ~MareFace() override;
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
     PresetMenu& presetMenu() { return menu; }
 
 private:
@@ -165,7 +158,7 @@ private:
 
     MareProcessor& proc;
     MareLook look;
-    juce::Image background, grain;
+    juce::Image background;
     LookBar lookBar;
     PresetMenu menu;
     PresetSign sign;
@@ -173,9 +166,9 @@ private:
     Sea sea;
     FaceKnob knobs[6];
     std::unique_ptr<APVTS::SliderAttachment> knobAtt[6];
-    GloveSwitch matrix, sync;
+    LeverSwitch matrix, sync;
     Stomp bypass;
-    Ribbon division;
+    BarsKnob division;
     std::unique_ptr<APVTS::ButtonAttachment> matrixAtt, syncAtt, bypassAtt;
 };
 
