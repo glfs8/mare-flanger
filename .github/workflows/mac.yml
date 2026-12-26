@@ -1,8 +1,14 @@
 name: Compilar para Mac
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      maquina:
+        description: Se a fila do Mac com chip Apple estiver cheia, use macos-15-intel
+        default: macos-latest
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.maquina || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - name: Compilar
