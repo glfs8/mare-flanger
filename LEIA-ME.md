@@ -34,9 +34,11 @@ Acima do logo tem dois botões. O potinho troca a paleta (Mint, Mustard, Peach, 
 
 As peças da massinha foram renderizadas em 3D no Blender e ficam juntas em `Arte/massinha.bin`.
 
-## Onde mexer no som
+## De onde vem o som
 
-As constantes ficam no topo de `Source/FlangerDSP.h`. A faixa de delay vem de uma medição publicada em fórum. Cortes de filtro, curva do LFO e limite do Color são estimativas para ajustar de ouvido.
+O motor em `Source/FlangerDSP.h` foi calculado a partir dos valores de componentes do circuito do Deluxe com chip SAD1024: ênfase e de-ênfase de agudos, realimentação tirada depois da soma, curva da varredura e faixa de delay. O clock foi ajustado numa medição publicada em fórum. A quantidade máxima de Color depende de um trimpot no pedal real, então `kLoopMax` é escolha nossa.
+
+Mix em 50% e Tone em 18 kHz é como o pedal soa. Os dois controles são extras do plugin.
 
 ## Licença
 

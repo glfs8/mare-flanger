@@ -4,6 +4,18 @@
 namespace
 {
 using namespace juce;
+
+// Altura do desenho do mar. E so a figura (as ondas de massinha foram renderizadas nela);
+// o tempo de delay de verdade vem de mare::Flanger
+double pictureHeight (double range, bool matrix, double phase)
+{
+    const double ratio = 8.83 / 0.20;
+    if (matrix) return 0.20 * std::pow (ratio, range) / 8.83;
+    const double centre = std::sqrt (0.20 * 8.83), spread = std::pow (ratio, 0.5 * range);
+    const double lo = centre / spread, hi = centre * spread;
+    return (lo + (hi - lo) * (0.5 - 0.5 * std::cos (MathConstants<double>::twoPi * phase))) / 8.83;
+}
+
 const Colour kInk (0xff1d1410), kCream (0xfff6e7c4), kWhite (0xfffffaf0), kPink (0xffd98c86), kGreen (0xff8b9a4a), kBrown (0xffb8742f), kShadow (0x80502a0c);
 // Cores da paleta em uso. Cada paint() chama use() antes de desenhar (tudo na thread de interface)
 Colour kPanel, kTeal, kTealDark, kRed;
@@ -503,10 +515,7 @@ float Sea::surface (double ph) const
     const bool m = value ("matrix") > 0.5f;
     double r = value ("range");
     if (look->clay && ! m) r = level() / (double) look->pieces.frame ("sea", 1.0f).getTrailingIntValue();
-    const double lo = mare::Flanger::targetDelayMs (r, m, 0.0), hi = mare::Flanger::targetDelayMs (r, m, 0.5);
-    // Mesmos extremos e mesmo tempo do LFO, com a curva arredondada pra parecer mar
-    const double d = lo + (hi - lo) * (0.5 - 0.5 * std::cos (2.0 * mare::kPi * ph));
-    const float h = (float) std::pow (d / mare::kDelayMaxMs, 0.7);
+    const float h = (float) std::pow (pictureHeight (r, m, ph), 0.7);
     return look->clay ? 135.0f - 78.0f * h : 130.0f - 68.0f * h;
 }
 

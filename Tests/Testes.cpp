@@ -80,18 +80,26 @@ int main (int argc, char** argv)
                 f.process (d, 2, 1, p); peak = std::max (peak, (double) std::abs (a));
                 if (i > n - 4800) tail = std::max (tail, (double) std::abs (a));
             }
-            checa (std::isfinite (peak) && peak < 8 && tail < 1e-4, "Color maximo estavel " + String (fs), "pico " + String (peak, 2) + " cauda " + String (tail, 9));
+            checa (std::isfinite (peak) && peak < 16 && tail < 1e-3, "Color maximo estavel " + String (fs), "pico " + String (peak, 2) + " cauda " + String (tail, 9));
         }
     }
 
-    {   // Profundidade do primeiro corte do pente e ganho no pico, com Color
-        mare::Params p; p.matrix = true; p.range = 0.5; p.color = 0; p.toneHz = 18000;
-        double notch = 99, fn = 0;
-        for (double hz = 250; hz < 550; hz += 5) { const double g = ganhoDb (48000, hz, p); if (g < notch) { notch = g; fn = hz; } }
-        checa (notch < -20, "primeiro corte", String (notch, 1) + " dB em " + String (fn) + " Hz");
-        double p0 = -99, p1 = -99;
-        for (double hz = 650; hz < 850; hz += 5) { p.color = 0; p0 = std::max (p0, ganhoDb (48000, hz, p)); p.color = 0.9; p1 = std::max (p1, ganhoDb (48000, hz, p)); }
-        checa (p1 > p0 + 6, "Color aumenta ressonancia", String (p0, 1) + " -> " + String (p1, 1) + " dB");
+    {   // Cortes fundos e picos com Color, como no circuito (a realimentacao sai depois da soma)
+        mare::Params p; p.matrix = true; p.range = 0.25;
+        const auto mede = [&] (double cor, double& corte, double& pico)
+        {
+            p.color = cor; corte = 99; pico = -99;
+            for (double hz = 300; hz < 1500; hz += 4) { const double g = ganhoDb (48000, hz, p); corte = std::min (corte, g); pico = std::max (pico, g); }
+        };
+        double c0, p0, c1, p1;
+        mede (0, c0, p0); mede (1, c1, p1);
+        checa (c0 < -35 && c1 < -35, "cortes fundos com qualquer Color", String (c0, 1) + " e " + String (c1, 1) + " dB");
+        checa (p1 > p0 + 7, "Color aumenta ressonancia", String (p0, 1) + " -> " + String (p1, 1) + " dB");
+    }
+    {   // Varredura do circuito: 1.34 a 10.45 V com Range no maximo, 1.66 a 3.30 V no minimo
+        const auto v = [] (double r, double ph) { return mare::Flanger::sweepVolts (r, false, ph); };
+        checa (std::abs (v (1, 0) - 1.34) < 0.02 && std::abs (v (1, 0.5) - 10.45) < 0.03 && std::abs (v (0, 0) - 1.655) < 0.01 && std::abs (v (0, 0.5) - 3.297) < 0.01,
+               "tensoes da varredura", String (v (1, 0), 2) + " a " + String (v (1, 0.5), 2) + " V");
     }
 
     MareProcessor proc; Head head; proc.setPlayHead (&head);

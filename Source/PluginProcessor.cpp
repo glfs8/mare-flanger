@@ -26,7 +26,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     l.add (std::make_unique<F> (id ("rate"),  "Rate",  rate, 0.25f, unit ("Hz", 2)));
     l.add (std::make_unique<F> (id ("range"), "Range", NormalisableRange<float> (0, 1), 0.7f, pct));
     l.add (std::make_unique<F> (id ("color"), "Color", NormalisableRange<float> (0, 1), 0.5f, pct));
-    l.add (std::make_unique<F> (id ("tone"),  "Tone",  tone, 10000.0f,
+    l.add (std::make_unique<F> (id ("tone"),  "Tone",  tone, 18000.0f,
         AudioParameterFloatAttributes()
             .withStringFromValueFunction ([] (float v, int) { return String (v / 1000.0f, v < 9950.0f ? 1 : 0) + " kHz"; })
             .withValueFromStringFunction ([] (const String& s)

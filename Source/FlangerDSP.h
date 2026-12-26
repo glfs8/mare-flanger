@@ -1,28 +1,73 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
-// Motor do flanger. Nao depende do JUCE.
+// Motor do flanger, calculado a partir dos valores do circuito do Deluxe com SAD1024.
+// Nao depende do JUCE.
 //
-// entrada -> corte de graves -> +-> seco ---------------------------+-> soma -> devolve graves -> saida
-//                               |                                   |
-//                               +-> (+) -> saturacao -> LP -> delay -> LP -+
-//                                    ^                                     |
-//                                    +------ Color (passa-alta) -----------+
+// entrada -> (+) -> enfase de agudos -> +-> seco -------------+-> soma -> de-enfase -> saida
+//             ^                         +-> BBD (delay) ------+                    |
+//             +---------------- Color (menos grave) <------------------------------+
+//
+// A realimentacao sai DEPOIS da soma, ja com seco e delay juntos. Por isso os cortes
+// continuam fundos mesmo com Color alto.
 namespace mare
 {
 constexpr double kPi = 3.14159265358979323846;
 
-// ===== VALORES PARA AJUSTAR DE OUVIDO =====
-constexpr double kDelayMinMs  = 0.20;   // medicao de forum, Deluxe vintage com SAD1024
-constexpr double kDelayMaxMs  = 8.83;   // idem
-constexpr double kLowCutHz    = 150.0;  // estimativa: graves reduzidos antes do delay
-constexpr double kLowCutDb    = -9.0;   // estimativa: quanto reduz (e devolve no fim)
-constexpr double kFeedbackMax = 0.92;   // Color no maximo, sempre abaixo de 1
-constexpr double kFeedbackHpHz = 60.0;  // estimativa: capacitor de acoplamento
-constexpr double kLfoCurve    = 0.25;   // 0 = triangulo puro, 1 = bem arredondado (RC)
-// ==========================================
+// ===== TENSOES DO LFO E DO CLOCK (calculadas do circuito) =====
+constexpr double kRefVolts  = 15.0 * 820.0 / (3900.0 + 2400.0 + 820.0);   // R22/R23/R24
+constexpr double kLfoLow    = 4.535 * 27.0 / 74.0;                        // triangulo depois de R29/R30
+constexpr double kLfoHigh   = 9.036 * 27.0 / 74.0;
+constexpr double kRangeGain = 100.0 / 22.0;                               // R32/R41
+constexpr double kMsPerVolt = 0.9536, kClockOffsetVolts = 1.05;           // ajustado na medicao: 0.20 ms a 1.26 V, 8.83 ms a 10.31 V
+constexpr double kSweepLagSeconds = 33.0e3 * 1.0e-6;                      // R33/C16: arredonda o triangulo
+constexpr double kDelayMinMs = 0.20, kDelayMaxMs = 9.0;
+// ===== AJUSTES INTERNOS DO PEDAL (cada unidade sai diferente) =====
+constexpr double kLoopMax = 0.87;       // trimpot de feedback com Color no maximo; 1.0 seria oscilacao
+constexpr double kFeedbackPot = 10.0e3, kFeedbackTrim = 18.7e3;           // R4 e R5
+// ===================================================================
+
+// Filtro de ate 3a ordem a partir da funcao de transferencia analogica
+struct Filter
+{
+    std::array<double, 4> b {}, a {};
+    struct State { double z[3] {}; };
+
+    // n e d: coeficientes em s, do termo constante ao s^3
+    void design (std::array<double, 4> n, std::array<double, 4> d, double fs)
+    {
+        const double k = 2.0 * fs;
+        const auto expand = [k] (const std::array<double, 4>& c)
+        {   // soma c[i] * k^i * (1 - z)^i * (1 + z)^(3 - i)
+            std::array<double, 4> r {};
+            for (int i = 0; i < 4; ++i)
+            {
+                std::array<double, 4> p { c[(size_t) i] * std::pow (k, i), 0, 0, 0 };
+                for (int j = 0; j < 3; ++j)
+                {
+                    const double sign = j < i ? -1.0 : 1.0;
+                    for (int m = 3; m > 0; --m) p[(size_t) m] += sign * p[(size_t) m - 1];
+                }
+                for (size_t m = 0; m < 4; ++m) r[m] += p[m];
+            }
+            return r;
+        };
+        b = expand (n); a = expand (d);
+        const double norm = 1.0 / a[0];
+        for (size_t m = 0; m < 4; ++m) { b[m] *= norm; a[m] *= norm; }
+    }
+
+    // saida = b[0] * entrada + s.z[0]
+    void push (double x, double y, State& s) const
+    {
+        s.z[0] = b[1] * x - a[1] * y + s.z[1];
+        s.z[1] = b[2] * x - a[2] * y + s.z[2];
+        s.z[2] = b[3] * x - a[3] * y;
+    }
+};
 
 struct Biquad
 {
@@ -56,8 +101,8 @@ struct Params
     double range = 0.7;      // 0..1
     double color = 0.5;      // 0..1
     bool   matrix = false;   // Filter Matrix: LFO parado, Range escolhe o delay
-    double toneHz = 10000.0; // filtro do caminho com delay
-    double mix = 0.5;        // 0 seco, 0.5 cortes mais fundos, 1 so delay
+    double toneHz = 18000.0; // extra do plugin: escurece o delay. 18 kHz = como no pedal
+    double mix = 0.5;        // extra do plugin: 0 limpo, 0.5 como no pedal, 1 so delay
     double outGain = 1.0;
     double syncPhase = -1.0; // >= 0: fase travada no host no inicio do bloco
 };
@@ -73,38 +118,40 @@ public:
         ch.assign ((size_t) numChannels, {});
         for (auto& c : ch) c.buf.assign ((size_t) size, 0.0);
 
-        // Shelf de graves de 1a ordem e o inverso exato dela
-        const double g = std::pow (10.0, kLowCutDb / 20.0);
-        const double t = std::tan (kPi * kLowCutHz / fs);
-        preB0 = (1.0 + t * g) / (1.0 + t);
-        preB1 = (t * g - 1.0) / (1.0 + t);
-        preA1 = (t - 1.0) / (1.0 + t);
-        fbHp = 1.0 - std::exp (-2.0 * kPi * kFeedbackHpHz / fs);
+        {   // IC2a: C2, R8, R10, C5 e a realimentacao positiva R9, R11, C6
+            const double c2 = 33e-9, r8 = 100e3, r10 = 100e3, c5 = 56e-12, r9 = 100e3, r11 = 240e3, c6 = 300e-12;
+            const double p = r8 * c2, q = c6 * r11, r = r10 * c5;
+            pre.design ({ 0, r10 * c2, r10 * c2 * c6 * (r9 + r11), 0 },
+                        { 1, p + q + r, p * q + p * r + q * r - c2 * c6 * r9 * r10, p * q * r }, fs);
+        }
+        {   // IC2b: R16 em paralelo com R17 + C8 e com C9
+            const double r16 = 100e3, r17 = 68e3, c8 = 1e-9, c9 = 180e-12;
+            post.design ({ 1, r17 * c8, 0, 0 },
+                         { 1, r17 * c8 + r16 * (c8 + c9), r16 * c9 * r17 * c8, 0 }, fs);
+        }
+        {   // Color: R39 com C3 em paralelo tira grave da realimentacao
+            const double r = kFeedbackPot + kFeedbackTrim, r39 = 68e3, t = r39 * 33e-9;
+            loop.design ({ r, r * t, 0, 0 }, { r + r39, r * t, 0, 0 }, fs);
+        }
         smooth = 1.0 - std::exp (-1.0 / (0.020 * fs));
-        delaySmooth = 1.0 - std::exp (-1.0 / (0.004 * fs));
+        lag = 1.0 - std::exp (-1.0 / (kSweepLagSeconds * fs));
         lastTone = -1.0;
         write = 0;
         primed = false;
     }
 
-    static double lfoShape (double phase)
+    static double triangle (double phase) { return phase < 0.5 ? phase * 2.0 : 2.0 - phase * 2.0; }
+
+    // Tensao que controla o clock. O minimo quase nao muda: Range abre a varredura pra cima.
+    static double sweepVolts (double range, bool matrix, double phase)
     {
-        const double tri = phase < 0.5 ? phase * 2.0 : 2.0 - phase * 2.0;
-        const double round = 0.5 - 0.5 * std::cos (kPi * tri);
-        return tri + kLfoCurve * (round - tri);
+        const double gain = 1.0 + kRangeGain * range;
+        if (matrix) return kRefVolts * gain;
+        return kRefVolts + (kLfoLow + (kLfoHigh - kLfoLow) * triangle (phase) - kRefVolts) * gain;
     }
 
-    // No circuito a tensao do LFO acompanha o tempo de delay, entao a varredura e linear em ms.
-    static double targetDelayMs (double range, bool matrix, double phase)
-    {
-        const double ratio = kDelayMaxMs / kDelayMinMs;
-        if (matrix)
-            return kDelayMinMs * std::pow (ratio, range);
-        const double centre = std::sqrt (kDelayMinMs * kDelayMaxMs);
-        const double spread = std::pow (ratio, 0.5 * range);
-        const double lo = centre / spread, hi = centre * spread;
-        return lo + (hi - lo) * lfoShape (phase);
-    }
+    static double voltsToMs (double v) { return std::clamp (kMsPerVolt * (v - kClockOffsetVolts), kDelayMinMs, kDelayMaxMs); }
+    static double targetDelayMs (double range, bool matrix, double phase) { return voltsToMs (sweepVolts (range, matrix, phase)); }
 
     void process (float* const* data, int numCh, int numSamples, const Params& p)
     {
@@ -114,8 +161,8 @@ public:
 
         if (! primed)
         {
-            range = p.range; fb = p.color * kFeedbackMax; mix = p.mix; out = p.outGain;
-            delayMs = targetDelayMs (range, p.matrix, phase);
+            range = p.range; color = p.color; mix = p.mix; out = p.outGain;
+            volts = sweepVolts (range, p.matrix, phase);
             primed = true;
         }
 
@@ -125,17 +172,31 @@ public:
         for (int n = 0; n < numSamples; ++n)
         {
             range += smooth * (p.range - range);
-            fb    += smooth * (p.color * kFeedbackMax - fb);
+            color += smooth * (p.color - color);
             mix   += smooth * (p.mix - mix);
             out   += smooth * (p.outGain - out);
-            delayMs += delaySmooth * (targetDelayMs (range, p.matrix, phase) - delayMs);
+            volts += lag * (sweepVolts (range, p.matrix, phase) - volts);
+            delayMs = voltsToMs (volts);
 
             phase += inc;
             phase -= std::floor (phase);
 
-            const double d = std::max (2.0, delayMs * 0.001 * fs);
+            // Com delay longo o clock do BBD fica lento e o agudo some
+            if (--clockCount <= 0)
+            {
+                clockCount = 16;
+                const double clockHz = 256.0 / (delayMs * 0.001);
+                bbdCut = 1.0 - std::exp (-2.0 * kPi * std::min (0.45 * clockHz, 0.49 * fs) / fs);
+            }
+
+            const double d = std::max (3.0, delayMs * 0.001 * fs);
             const int    di = (int) d;
             const double f = d - di;
+
+            // Metade de baixo do Mix mistura com o som limpo; metade de cima tira o seco
+            const double pedal = std::min (1.0, 2.0 * mix);
+            const double wetGain = std::max (0.5, mix), dryGain = 1.0 - wetGain;
+            const double fb = kLoopMax * color;
 
             for (int c = 0; c < numCh; ++c)
             {
@@ -143,28 +204,31 @@ public:
                 double x = data[c][n];
                 if (! std::isfinite (x)) x = 0.0;
 
-                const double dry = preB0 * x + preB1 * s.preX - preA1 * s.preY;
-                s.preX = x; s.preY = dry;
-
-                // Saturacao suave: segura a realimentacao
-                const double in = dry + fb * s.fbSample;
-                s.buf[(size_t) write] = lp.process (2.0 * std::tanh (0.5 * in), s.lpIn);
-
-                // Interpolacao Hermite cubica
+                // Saida do BBD, interpolacao Hermite cubica
                 const auto at = [&] (int k) { return s.buf[(size_t) ((write - k) & mask)]; };
                 const double ym = at (di - 1), y0 = at (di), y1 = at (di + 1), y2 = at (di + 2);
                 const double c1 = 0.5 * (y1 - ym);
                 const double c2 = ym - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
                 const double c3 = 0.5 * (y2 - ym) + 1.5 * (y0 - y1);
-                const double wet = lp.process (((c3 * f + c2) * f + c1) * f + y0, s.lpOut);
+                s.bbd += bbdCut * ((((c3 * f + c2) * f + c1) * f + y0) - s.bbd);
+                const double wet = p.toneHz < 17900.0 ? lp.process (s.bbd, s.lpOut) : s.bbd;
 
-                s.hp += fbHp * (wet - s.hp);
-                s.fbSample = wet - s.hp;
+                // O seco volta pela realimentacao sem atraso nenhum, entao a malha e resolvida exata:
+                // y = post (dry * pre (x + fb * loop (y)) + wet)
+                const double g = post.b[0] * dryGain * pre.b[0];
+                const double y = (g * (x + fb * s.loop.z[0]) + post.b[0] * (dryGain * s.pre.z[0] + wetGain * wet) + s.post.z[0])
+                                 / (1.0 - g * fb * loop.b[0]);
+                const double back = loop.b[0] * y + s.loop.z[0];
+                const double in = x + fb * back;
+                const double hot = pre.b[0] * in + s.pre.z[0];
+                const double sum = dryGain * hot + wetGain * wet;
+                pre.push (in, hot, s.pre);
+                post.push (sum, y, s.post);
+                loop.push (y, back, s.loop);
 
-                const double sum = (1.0 - mix) * dry + mix * wet;
-                const double y = (sum + preA1 * s.postX - preB1 * s.postY) / preB0;
-                s.postX = sum; s.postY = y;
-                data[c][n] = (float) (y * out);
+                s.buf[(size_t) write] = 2.0 * std::tanh (0.5 * hot); // o BBD satura suave
+
+                data[c][n] = (float) ((x + pedal * (y - x)) * out);
             }
             write = (write + 1) & mask;
         }
@@ -177,14 +241,16 @@ private:
     struct Channel
     {
         std::vector<double> buf;
-        Biquad::State lpIn, lpOut;
-        double preX = 0, preY = 0, postX = 0, postY = 0, hp = 0, fbSample = 0;
+        Filter::State pre, post, loop;
+        Biquad::State lpOut;
+        double bbd = 0;
     };
     std::vector<Channel> ch;
+    Filter pre, post, loop;
     Biquad lp;
-    double fs = 48000, preB0 = 1, preB1 = 0, preA1 = 0, fbHp = 0, smooth = 1, delaySmooth = 1;
-    double lastTone = -1, phase = 0, range = 0, fb = 0, mix = 0.5, out = 1, delayMs = 1;
-    int size = 0, write = 0;
+    double fs = 48000, smooth = 1, lag = 1, bbdCut = 1, lastTone = -1;
+    double phase = 0, range = 0, color = 0, mix = 0.5, out = 1, volts = 2, delayMs = 1;
+    int size = 0, write = 0, clockCount = 0;
     bool primed = false;
 };
 } // namespace mare
