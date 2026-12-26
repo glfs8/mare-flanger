@@ -9,13 +9,13 @@ struct MareLook : juce::LookAndFeel_V4
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool, bool) override;
     void drawComboBox (juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return text (16.0f); }
-    juce::Font getPopupMenuFont() override { return text (16.0f); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return text (19.0f); }
+    juce::Font getPopupMenuFont() override { return text (18.0f); }
     juce::Font getLabelFont (juce::Label& l) override { return l.getFont(); }
 
-    juce::Font text (float px) const  { return juce::Font (juce::FontOptions (bold).withPointHeight (px)); }
+    juce::Font text (float px) const  { return juce::Font (juce::FontOptions (labels).withPointHeight (px)); }
     juce::Font title (float px) const { return juce::Font (juce::FontOptions (display).withPointHeight (px)); }
-    juce::Typeface::Ptr bold, display;
+    juce::Typeface::Ptr labels, display;
 };
 
 // Pisante: desenha a porca de metal, o clique liga e desliga

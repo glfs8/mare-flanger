@@ -34,4 +34,4 @@ As constantes ficam no topo de `Source/FlangerDSP.h`. A faixa de delay vem de um
 
 ## Licença
 
-Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. As fontes Shrikhand e Archivo usam a SIL Open Font License (veja `Fontes`).
+Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. As fontes Sonsie One e Viga usam a SIL Open Font License (veja `Fontes`).

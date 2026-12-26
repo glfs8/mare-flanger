@@ -23,7 +23,7 @@ if(APPLE)
     list(APPEND FORMATOS AU)
 endif()
 
-juce_add_binary_data(MareFontes SOURCES Fontes/Shrikhand-Regular.ttf Fontes/Archivo-Bold.ttf)
+juce_add_binary_data(MareFontes SOURCES Fontes/SonsieOne-Regular.ttf Fontes/Viga-Regular.ttf)
 
 # PRODUCT_NAME, BUNDLE_ID e PLUGIN_CODE ficam iguais: assim a versao nova substitui a antiga
 # e os projetos ja salvos continuam abrindo. O host mostra PLUGIN_NAME.

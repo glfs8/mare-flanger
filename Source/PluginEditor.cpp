@@ -19,8 +19,8 @@ juce::Rectangle<int> knobArea (int i) { return { 46 + i * 132 + (132 - 128) / 2 
 
 //==============================================================================
 MareLook::MareLook()
-    : bold (juce::Typeface::createSystemTypefaceFor (BinaryData::ArchivoBold_ttf, BinaryData::ArchivoBold_ttfSize)),
-      display (juce::Typeface::createSystemTypefaceFor (BinaryData::ShrikhandRegular_ttf, BinaryData::ShrikhandRegular_ttfSize))
+    : labels (juce::Typeface::createSystemTypefaceFor (BinaryData::VigaRegular_ttf, BinaryData::VigaRegular_ttfSize)),
+      display (juce::Typeface::createSystemTypefaceFor (BinaryData::SonsieOneRegular_ttf, BinaryData::SonsieOneRegular_ttfSize))
 {
     setColour (juce::ComboBox::textColourId, kInk);
     setColour (juce::PopupMenu::backgroundColourId, kCream);
@@ -80,7 +80,7 @@ void MareLook::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool 
     g.setColour (kInk.withAlpha (alpha));
     g.drawRoundedRectangle (r, 21.5f, 3.0f);
     g.setColour (on ? kCream : kInk.withAlpha (alpha));
-    g.setFont (text (16.0f));
+    g.setFont (text (19.0f));
     g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
 }
 
@@ -139,12 +139,12 @@ MareFace::MareFace (MareProcessor& p) : proc (p)
         s.setColour (juce::Slider::textBoxTextColourId, kInk);
         s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
-        s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 110, 24);
+        s.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 118, 26);
         addAndMakeVisible (s);
         s.setBounds (knobArea (i));
         knobs[i].att = std::make_unique<APVTS::SliderAttachment> (p.state, kIds[i], s);
         for (auto* c : s.getChildren())
-            if (auto* l = dynamic_cast<juce::Label*> (c)) l->setFont (look.text (16.0f));
+            if (auto* l = dynamic_cast<juce::Label*> (c)) l->setFont (look.text (20.0f));
     }
     rateText = knobs[0].slider.textFromValueFunction;
     knobs[0].slider.textFromValueFunction = [this] (double v)
@@ -220,7 +220,7 @@ void MareFace::paintWave (juce::Graphics& g)
     if (s && ! m && beats > 1)
     {
         const bool everyBeat = beats <= 16;
-        g.setFont (look.text (18.0f));
+        g.setFont (look.text (22.0f));
         for (int b = 0; b < (int) beats; ++b)
         {
             const double ph = b / beats;
@@ -278,10 +278,10 @@ void MareFace::paint (juce::Graphics& g)
     paintWave (g);
 
     g.setColour (kInk);
-    g.setFont (look.text (17.0f));
+    g.setFont (look.text (21.0f));
     for (int i = 0; i < 6; ++i)
-        g.drawText (kNames[i], knobArea (i).withY (38).withHeight (22), juce::Justification::centred);
-    g.setFont (look.title (74.0f));
+        g.drawText (kNames[i], knobArea (i).withY (33).withHeight (27), juce::Justification::centred);
+    g.setFont (look.title (62.0f));
     g.drawText (juce::String::fromUTF8 ("Mar\xc3\xa8"), 50, 376, 400, 96, juce::Justification::centredLeft);
 
     // LED acompanha a varredura
