@@ -28,6 +28,12 @@ O script baixa o JUCE, compila e instala em `~/Library/Audio/Plug-Ins`. Depois, 
 
 O mar no meio do pedal mostra um ciclo inteiro da varredura: a altura é o tempo de delay e o barco é a posição atual. Com Sync, os números marcam os compassos.
 
+## Visual
+
+Acima do logo tem dois botões. O potinho troca a paleta (Mint, Mustard, Peach, Sky, White); com o botão direito abre a lista. A carinha troca entre cartoon e massinha. Isso fica salvo no projeto e não mexe no som nem na automação.
+
+As peças da massinha foram renderizadas em 3D no Blender e ficam juntas em `Arte/massinha.bin`.
+
 ## Onde mexer no som
 
 As constantes ficam no topo de `Source/FlangerDSP.h`. A faixa de delay vem de uma medição publicada em fórum. Cortes de filtro, curva do LFO e limite do Color são estimativas para ajustar de ouvido.

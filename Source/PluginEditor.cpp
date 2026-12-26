@@ -4,10 +4,19 @@
 namespace
 {
 using namespace juce;
-const Colour kInk (0xff1d1410), kCream (0xfff6e7c4), kWhite (0xfffffaf0), kTeal (0xff1f6f78), kTealDark (0xff17494d),
-             kRed (0xffd1493f), kPink (0xffd98c86), kGreen (0xff8b9a4a), kBrown (0xffb8742f), kShadow (0x80502a0c);
-// Ajuste vindo da bancada de design
-constexpr float kLetter = 18.0f;
+const Colour kInk (0xff1d1410), kCream (0xfff6e7c4), kWhite (0xfffffaf0), kPink (0xffd98c86), kGreen (0xff8b9a4a), kBrown (0xffb8742f), kShadow (0x80502a0c);
+// Cores da paleta em uso. Cada paint() chama use() antes de desenhar (tudo na thread de interface)
+Colour kPanel, kTeal, kTealDark, kRed;
+void use (const MareLook& l)
+{
+    const auto& t = themes::all[l.theme];
+    kPanel = Colour (t.panel); kTeal = Colour (t.sea); kRed = Colour (t.red);
+    kTealDark = kTeal.interpolatedWith (Colours::black, 0.38f);
+}
+
+// Ajustes vindos das bancadas de design
+constexpr float kLetter = 18.0f;                              // cartoon
+constexpr float kClayLetter = 16.0f, kClayDepth = 0.3f;       // massinha, em maiusculas
 constexpr float pi = MathConstants<float>::pi;
 
 Path svg (const char* d) { return Drawable::parseSVGPath (d); }
@@ -54,6 +63,31 @@ void engrave (Graphics& g, const Path& p, float alpha = 1.0f)
     g.fillPath (p, AffineTransform::translation (0.7f, 1.5f));
     g.setColour (Colour (0xff2b170d).withAlpha (alpha));
     g.fillPath (p);
+}
+
+// Letra riscada na massinha: fundo escuro, parede iluminada e brilho na borda de baixo
+void carve (Graphics& g, const Path& p, const Theme& t, float alpha = 1.0f)
+{
+    const Colour panel (t.panel), tone = panel.interpolatedWith (Colours::black, 0.72f).interpolatedWith (Colour (t.sea).interpolatedWith (Colours::black, 0.4f), 0.65f);
+    const Colour deep = panel.interpolatedWith (tone.interpolatedWith (Colours::black, 0.35f), jmin (1.0f, t.ink + 0.2f)), ground = panel.interpolatedWith (tone, t.ink);
+    g.setColour (panel.interpolatedWith (Colours::white, 0.6f).withAlpha (0.75f * alpha));
+    g.fillPath (p, AffineTransform::translation (kClayDepth, 1.35f * kClayDepth));
+    g.setColour (deep.withAlpha (alpha));
+    g.fillPath (p);
+    g.saveState();
+    g.reduceClipRegion (p);
+    g.setColour (ground.withAlpha (alpha));
+    g.fillPath (p, AffineTransform::translation (kClayDepth, 1.3f * kClayDepth));
+    g.restoreState();
+}
+
+// A camera do render tem perspectiva: leva um ponto do painel pra tela
+Point<float> onClay (float x, float y)
+{
+    static constexpr float map[][2] = { { 0, 4.53f }, { 126, 127.83f }, { 280, 280 }, { 450, 449.91f }, { 560, 560.95f } };
+    int i = 0;
+    while (i < 3 && y > map[i + 1][0]) ++i;
+    return { 440 + (x - 440) * (0.988f + 0.0197f * y / 560), jmap (y, map[i][0], map[i + 1][0], map[i][1], map[i + 1][1]) };
 }
 
 Path textPath (const Font& f, const String& s)
@@ -171,15 +205,33 @@ MareLook::MareLook()
 }
 
 //==============================================================================
-bool FaceKnob::hitTest (int x, int y) { return Point<int> (x, y).getDistanceFrom ({ 66, 98 }) < 66; }
+bool FaceKnob::hitTest (int x, int y) { return Point<int> (x, y).getDistanceFrom (look->clay ? Point<int> (70, 80) : Point<int> (66, 98)) < 64; }
+
+void FaceKnob::place (int i)
+{
+    if (look->clay) setBounds (roundToInt (110 + 132 * i + (i - 2.5f) * 0.6f) - 68, 46, 148, 180);
+    else            setBounds (44 + 132 * i, 24, 132, 184);
+}
+
+void FaceKnob::paintClay (Graphics& g)
+{
+    const float v = (float) valueToProportionOfLength (getValue());
+    const auto prefix = String (asleep ? "z" : (idle ? "i" : "k")) + String ((int) who) + "_";
+    const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
+    const auto t = (idle ? idleText : getTextFromValue (getValue())).toUpperCase();
+    carve (g, arcText (look->text (kClayLetter), t, c, 81, true, 1.0f), themes::all[look->theme], asleep ? 0.5f : 1.0f);
+    look->pieces.draw (g, look->pieces.frame (prefix, v), 0, 0);
+}
 
 void FaceKnob::paint (Graphics& g)
 {
+    use (*look);
+    if (look->clay) return paintClay (g);
     const Point<float> c (66, 98);
     const float v = (float) valueToProportionOfLength (getValue());
     const float ang = (-0.75f + 1.5f * v) * pi;
     const Point<float> dir (std::sin (ang), -std::cos (ang));
-    static const Colour skins[] = { kGreen, kRed, kPink, kTeal, kCream, kBrown };
+    const Colour skins[] = { kGreen, kRed, kPink, kTeal, kCream, kBrown };
     const Colour skin = skins[who];
     const float cx = c.x, cy = c.y;
 
@@ -329,7 +381,16 @@ void FaceKnob::paint (Graphics& g)
 //==============================================================================
 void GloveSwitch::paintButton (Graphics& g, bool, bool)
 {
+    use (*look);
     const bool on = getToggleState();
+    if (look->clay)
+    {
+        g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
+        look->pieces.draw (g, String (green ? "syn" : "mat") + (on ? "1" : "0"), 0, 0);
+        g.endTransparencyLayer();
+        return;
+    }
+    const Colour ring = green ? kGreen : kRed;
     const float a = isEnabled() ? 1.0f : 0.45f;
     g.beginTransparencyLayer (a);
     g.addTransform (AffineTransform::scale (0.76f).translated ((float) getWidth() * 0.5f, 66));
@@ -352,7 +413,9 @@ void GloveSwitch::paintButton (Graphics& g, bool, bool)
 
 void Stomp::paintButton (Graphics& g, bool, bool down)
 {
+    use (*look);
     const bool off = getToggleState();
+    if (look->clay) return look->pieces.draw (g, down ? "std" : (off ? "stz" : "st"), 0, 0);
     const float squash = down ? 14.0f : (off ? 8.0f : 0.0f);
     const Colour red = off ? kRed.interpolatedWith (Colour (0xff6b4a3a), 0.45f) : kRed;
     g.addTransform (AffineTransform::translation (-700, -388).scaled (0.88f));
@@ -405,6 +468,14 @@ void Ribbon::mouseUp (const MouseEvent& e)
 
 void Ribbon::paint (Graphics& g)
 {
+    use (*look);
+    if (look->clay)
+    {
+        g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
+        look->pieces.draw (g, "sel" + String (index), 22, 16);
+        g.endTransparencyLayer();
+        return;
+    }
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.45f);
     g.addTransform (AffineTransform::translation ((float) getWidth() * 0.5f, 42));
     ink (g, shaky (svg ("M-62 -8L-40 -14L-40 26L-64 30L-52 12ZM62 -8L40 -14L40 26L64 30L52 12Z")), kRed.interpolatedWith (Colours::black, 0.2f), 5);
@@ -423,27 +494,34 @@ void Ribbon::paint (Graphics& g)
 //==============================================================================
 static constexpr float seaX = 22, seaW = 836;
 
+// Na massinha o mar tem alturas fixas, uma por render
+int Sea::level() const { return look->pieces.frame ("sea", value ("range")).getTrailingIntValue(); }
+
 float Sea::surface (double ph) const
 {
-    if (value ("bypass") > 0.5f) return 116;
+    if (value ("bypass") > 0.5f) return look->clay ? 118.0f : 116.0f;
     const bool m = value ("matrix") > 0.5f;
-    const double r = value ("range"), lo = mare::Flanger::targetDelayMs (r, m, 0.0), hi = mare::Flanger::targetDelayMs (r, m, 0.5);
+    double r = value ("range");
+    if (look->clay && ! m) r = level() / (double) look->pieces.frame ("sea", 1.0f).getTrailingIntValue();
+    const double lo = mare::Flanger::targetDelayMs (r, m, 0.0), hi = mare::Flanger::targetDelayMs (r, m, 0.5);
     // Mesmos extremos e mesmo tempo do LFO, com a curva arredondada pra parecer mar
     const double d = lo + (hi - lo) * (0.5 - 0.5 * std::cos (2.0 * mare::kPi * ph));
-    return 130.0f - 68.0f * (float) std::pow (d / mare::kDelayMaxMs, 0.7);
+    const float h = (float) std::pow (d / mare::kDelayMaxMs, 0.7);
+    return look->clay ? 135.0f - 78.0f * h : 130.0f - 68.0f * h;
 }
 
 Rectangle<int> Sea::boatArea() const
 {
     const float x = seaX + seaW * (float) phase;
-    return Rectangle<float> (120, 100).withCentre ({ x, surface (phase) - 20 }).toNearestInt();
+    return Rectangle<float> (150, 130).withCentre ({ x, surface (phase) - 20 }).toNearestInt();
 }
 
 void Sea::tick()
 {
     phase = value ("matrix") > 0.5f ? 0.5 : (double) proc.phaseForUi.load();
     const auto now = boatArea();
-    String k;
+    String k (look->clay ? "c" : "d");
+    k << look->theme;
     for (auto* id : { "range", "matrix", "sync", "division", "bypass" }) k << value (id) << "|";
     if (k != key) { key = k; cache = {}; repaint(); }
     else if (now != lastBoat) { repaint (lastBoat); repaint (now); }
@@ -504,8 +582,45 @@ void Sea::drawSea (Graphics& g)
         }
 }
 
+void Sea::paintClay (Graphics& g)
+{
+    auto& p = look->pieces;
+    const bool off = value ("bypass") > 0.5f, flat = off || value ("matrix") > 0.5f;
+    if (flat) p.draw (g, "flat", 0, 70 + surface (0) - 100, off);
+    else      p.draw (g, p.frame ("sea", value ("range")), 0, 20);
+    const auto at = [this] (float x, float dy) { const auto q = onClay (x, 200 + surface ((x - 14) / 852) + dy); return Point<float> (q.x, q.y - 200); };
+
+    if (! off)
+        for (float x : { 178.0f, 330.0f, 770.0f }) { const auto q = at (x, -13); p.draw (g, "foam", q.x - 40, q.y - 30); }
+
+    const double beats = MareProcessor::divisionBeats[jlimit (0, 6, (int) value ("division"))];
+    if (value ("sync") > 0.5f && ! flat && beats > 1)
+        for (int b = 0; b < (int) beats; ++b)
+        {
+            const bool bar = b % 4 == 0 && beats >= 4;
+            const auto q = at (14 + 852 * (float) (b / beats) + (b == 0 ? 26.0f : 0.0f), bar ? 1.0f : 4.0f);
+            if (bar)
+            {
+                p.draw (g, "disc", q.x - 24, q.y - 24);
+                const auto n = straightText (look->text (21), String (b / 4 + 1), q.x - 1, q.y + 6);
+                g.setColour (Colours::white.withAlpha (0.7f));
+                g.fillPath (n, AffineTransform::translation (0.8f, 1.0f));
+                g.setColour (kTealDark);
+                g.fillPath (n);
+            }
+            else if (beats <= 16) p.draw (g, "dot", q.x - 12, q.y - 12);
+        }
+
+    const float slope = (surface (jmin (1.0, phase + 0.02)) - surface (jmax (0.0, phase - 0.02))) / (852 * 0.04f);
+    const auto q = at (14 + 852 * (float) phase, -8);
+    g.addTransform (AffineTransform::rotation (std::atan (slope)).translated (q));
+    p.draw (g, off ? "boatz" : "boat", -60, -64);
+}
+
 void Sea::paint (Graphics& g)
 {
+    use (*look);
+    if (look->clay) return paintClay (g);
     const float s = jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
     if (cache.isNull() || std::abs ((float) cache.getWidth() - (float) getWidth() * s) > 1.5f)
     {
@@ -539,9 +654,65 @@ void Sea::paint (Graphics& g)
 }
 
 //==============================================================================
+void LookBar::paint (Graphics& g)
+{
+    use (*look);
+    const auto& t = themes::all[look->theme];
+    const auto label = [&] (String s, float x)
+    {
+        auto p = textPath (look->text (look->clay ? 13.0f : 15.0f), look->clay ? s.toUpperCase() : s.toLowerCase());
+        p.applyTransform (AffineTransform::translation (x, 18));
+        if (look->clay) carve (g, shaky (p, 0.3f), t); else engrave (g, shaky (p, 0.3f));
+    };
+    // potinho com as tres cores da paleta
+    const Colour cols[] = { kPanel.interpolatedWith (Colours::white, 0.25f), kTeal, kRed };
+    const auto pot = shaky (oval (13, 13, 10, 10), 0.4f), face = shaky (oval (133, 13, 10, 10), 0.4f, 2);
+    if (look->clay)
+        for (const auto* p : { &pot, &face })
+        {
+            g.setColour (Colour (0x50101c1a));
+            g.fillPath (*p, AffineTransform::translation (1.5f, 2.5f));
+        }
+    g.saveState();
+    g.reduceClipRegion (pot);
+    for (int i = 0; i < 3; ++i)
+    {
+        Path w;
+        w.addPieSegment (-3, -3, 32, 32, (float) i * pi * 2 / 3, (float) (i + 1) * pi * 2 / 3, 0);
+        g.setColour (cols[i]);
+        g.fillPath (w);
+    }
+    g.restoreState();
+    // carinha do visual
+    g.setColour (look->clay ? kCream : kWhite);
+    g.fillPath (face);
+    if (look->clay) { shade (g, pot); shade (g, face); }
+    else            { line (g, pot, 2.6f); line (g, face, 2.6f); }
+    g.setColour (kInk);
+    g.fillEllipse (128.6f, 8, 3, 5);
+    g.fillEllipse (134.4f, 8, 3, 5);
+    line (g, svg ("M128 16Q133 20 138 16"), 1.6f);
+    label (t.name, 29);
+    label (look->clay ? "clay" : "cartoon", 149);
+}
+
+void LookBar::mouseUp (const MouseEvent& e)
+{
+    if (! e.mouseWasClicked()) return;
+    if (e.x >= 118) return change (look->theme, ! look->clay);
+    if (! e.mods.isPopupMenu()) return change ((look->theme + 1) % themes::count, look->clay);
+    PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
+    for (int i = 0; i < themes::count; ++i) menu.addItem (i + 1, themes::all[i].name, true, i == look->theme);
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<LookBar> (this)] (int r)
+    {
+        if (safe != nullptr && r > 0) safe->change (r - 1, safe->look->clay);
+    });
+}
+
+//==============================================================================
 MareFace::MareFace (MareProcessor& p)
     : proc (p),
-      background (ImageCache::getFromMemory (BinaryData::fundo_jpg, BinaryData::fundo_jpgSize)),
       grain (Image::ARGB, 256, 256, true),
       sea (p), division (*p.state.getParameter ("division"))
 {
@@ -556,7 +727,7 @@ MareFace::MareFace (MareProcessor& p)
     }
     sea.look = &look;
     addAndMakeVisible (sea);
-    sea.setBounds (0, 200, W, 214);
+    sea.setBounds (0, 200, W, 222);
 
     static const char* ids[]   = { "rate", "range", "color", "tone", "mix", "output" };
     for (int i = 0; i < 6; ++i)
@@ -568,32 +739,70 @@ MareFace::MareFace (MareProcessor& p)
         k.setTitle (p.state.getParameter (ids[i])->getName (32));
         k.setSliderStyle (Slider::RotaryHorizontalVerticalDrag);
         k.setTextBoxStyle (Slider::NoTextBox, true, 0, 0);
-        k.setBounds (44 + 132 * i, 24, FaceKnob::W, FaceKnob::H);
         addAndMakeVisible (k);
         knobAtt[i] = std::make_unique<APVTS::SliderAttachment> (p.state, ids[i], k);
     }
 
-    matrix.setTitle ("Filter Matrix");  matrix.ring = kRed;
-    sync.setTitle ("Sync");             sync.ring = kGreen;
-    bypass.setTitle ("Bypass");
+    matrix.setTitle ("Filter Matrix");  matrix.look = &look;
+    sync.setTitle ("Sync");             sync.look = &look;  sync.green = true;
+    bypass.setTitle ("Bypass");         bypass.look = &look;
     division.look = &look;
     for (Component* c : std::initializer_list<Component*> { &matrix, &sync, &bypass, &division }) addAndMakeVisible (*c);
-    matrix.setBounds (372, 384, 76, 128);
-    sync.setBounds (464, 384, 76, 128);
-    division.setBounds (556, 424, 136, 84);
-    bypass.setBounds (698, 392, 152, 146);
+    lookBar.look = &look;
+    lookBar.setTitle ("Look");
+    lookBar.setMouseCursor (MouseCursor::PointingHandCursor);
+    lookBar.change = [this] (int t, bool clay)
+    {
+        proc.state.state.setProperty ("theme", t, nullptr);
+        proc.state.state.setProperty ("clay", clay, nullptr);
+        applyLook();
+    };
+    addAndMakeVisible (lookBar);
     matrixAtt = std::make_unique<APVTS::ButtonAttachment> (p.state, "matrix", matrix);
     syncAtt   = std::make_unique<APVTS::ButtonAttachment> (p.state, "sync", sync);
     bypassAtt = std::make_unique<APVTS::ButtonAttachment> (p.state, "bypass", bypass);
     setSize (W, H);
+    applyLook();
     timerCallback();
     startTimerHz (40);
 }
 
 MareFace::~MareFace() { stopTimer(); setLookAndFeel (nullptr); }
 
+void MareFace::applyLook()
+{
+    // Ficam guardados com o projeto, fora dos parametros
+    look.theme = jlimit (0, themes::count - 1, (int) proc.state.state.getProperty ("theme", 0));
+    look.clay = (bool) proc.state.state.getProperty ("clay", false);
+    look.pieces.setTheme (look.theme);
+    use (look);
+    look.setColour (PopupMenu::highlightedBackgroundColourId, kRed);
+    background = {};
+    for (int i = 0; i < 6; ++i) knobs[i].place (i);
+    if (look.clay)
+    {
+        matrix.setBounds (348, 388, 96, 144);
+        sync.setBounds (438, 388, 96, 144);
+        division.setBounds (534, 400, 136, 116);
+        bypass.setBounds (732, 388, 128, 132);
+        lookBar.setBounds (46, 392, 220, 26);
+    }
+    else
+    {
+        matrix.setBounds (372, 384, 76, 128);
+        sync.setBounds (464, 384, 76, 128);
+        division.setBounds (556, 424, 136, 84);
+        bypass.setBounds (698, 392, 152, 146);
+        lookBar.setBounds (40, 408, 220, 26);
+    }
+    sea.tick();
+    repaint();
+}
+
 void MareFace::timerCallback()
 {
+    if ((int) proc.state.state.getProperty ("theme", 0) != look.theme || (bool) proc.state.state.getProperty ("clay", false) != look.clay)
+        applyLook(); // o host carregou outro projeto
     const bool m = value ("matrix") > 0.5f, s = value ("sync") > 0.5f, off = value ("bypass") > 0.5f;
     for (int i = 0; i < 6; ++i)
     {
@@ -609,15 +818,62 @@ void MareFace::timerCallback()
 
 void MareFace::paint (Graphics& g)
 {
-    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    use (look);
+    const float s = jmax (1.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    if (background.isNull() || std::abs ((float) background.getWidth() - W * s) > 1.5f)
+    {
+        background = Image (Image::RGB, roundToInt (W * s), roundToInt (H * s), true);
+        Graphics b (background);
+        b.addTransform (AffineTransform::scale (s));
+        paintBackground (b);
+    }
     g.drawImage (background, getLocalBounds().toFloat());
-    engrave (g, straightText (look.text (kLetter * 0.86f), "matrix", 410, 536));
-    engrave (g, straightText (look.text (kLetter * 0.86f), "sync", 502, 536));
-    engrave (g, straightText (look.text (kLetter * 0.86f), "bars", 624, 536));
+}
+
+void MareFace::paintBackground (Graphics& g)
+{
+    const auto& t = themes::all[look.theme];
+    g.setImageResamplingQuality (Graphics::highResamplingQuality);
+    if (! look.clay)
+    {
+        int size = 0;
+        const auto* data = BinaryData::getNamedResource (t.background, size);
+        g.drawImage (ImageFileFormat::loadFrom (data, (size_t) size), getLocalBounds().toFloat());
+        engrave (g, straightText (look.text (kLetter * 0.86f), "matrix", 410, 536));
+        engrave (g, straightText (look.text (kLetter * 0.86f), "sync", 502, 536));
+        engrave (g, straightText (look.text (kLetter * 0.86f), "bars", 624, 536));
+        return;
+    }
+
+    look.pieces.draw (g, "plate", 0, 0);
+    Path all;
+    for (int i = 0; i < 6; ++i)
+    {
+        const auto c = onClay (110.0f + 132.0f * (float) i, 126);
+        for (int k = 0; k < 11; ++k)
+        {
+            const float a = (-0.75f + 0.15f * (float) k) * pi;
+            Path tick, solid;
+            tick.startNewSubPath (c.getPointOnCircumference (58, a));
+            tick.lineTo (c.getPointOnCircumference (k % 5 == 0 ? 66.0f : 62.0f, a));
+            PathStrokeType (k % 5 == 0 ? 4.2f : 3.0f, PathStrokeType::curved, PathStrokeType::rounded).createStrokedPath (solid, tick);
+            all.addPath (solid);
+        }
+        all.addPath (arcText (look.text (kClayLetter), knobs[i].label.toUpperCase(), c, 73, false, 1.0f));
+    }
+    const auto put = [&] (const String& s, float x, float y, float k) { const auto p = onClay (x, y); all.addPath (straightText (look.text (kClayLetter * k), s, p.x, p.y)); };
+    put ("MATRIX", 392, 533, 0.94f); put ("SYNC", 482, 533, 0.94f); put ("BARS", 600, 533, 0.94f);
+    for (int k = 0; k < MareProcessor::divisionNames.size(); ++k)
+    {
+        const float a = (-120.0f + 40.0f * (float) k) * pi / 180;
+        put (MareProcessor::divisionNames[k].upToFirstOccurrenceOf (" ", false, false), 600 + 55 * std::sin (a), 468 - 53 * std::cos (a), k < 4 ? 0.9f : 0.8f);
+    }
+    carve (g, all, t);
 }
 
 void MareFace::paintOverChildren (Graphics& g)
 {
+    if (look.clay) return;
     g.setTiledImageFill (grain, 0, 0, 1.0f);
     g.fillRect (20, 26, W - 40, H - 48);
 }

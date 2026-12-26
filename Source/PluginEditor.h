@@ -1,5 +1,6 @@
 #pragma once
 #include "PluginProcessor.h"
+#include "Look.h"
 
 struct MareLook : juce::LookAndFeel_V4
 {
@@ -7,13 +8,17 @@ struct MareLook : juce::LookAndFeel_V4
     juce::Font getPopupMenuFont() override { return text (18.0f); }
     juce::Font text (float px) const { return juce::Font (juce::FontOptions (face).withPointHeight (px)); }
     juce::Typeface::Ptr face;
+    int theme = 0;
+    bool clay = false;
+    mutable ClayCache pieces;
 };
 
 // Knob com cara: o nariz aponta o valor. Nome e valor gravados em volta.
 struct FaceKnob : juce::Slider
 {
     enum Who { rate, range, color, tone, mix, output };
-    static constexpr int W = 132, H = 184;
+    void place (int index);
+    void paintClay (juce::Graphics&);
     void paint (juce::Graphics&) override;
     bool hitTest (int x, int y) override;
     Who who = rate;
@@ -26,12 +31,14 @@ struct FaceKnob : juce::Slider
 struct GloveSwitch : juce::ToggleButton
 {
     void paintButton (juce::Graphics&, bool, bool) override;
-    juce::Colour ring;
+    bool green = false;
+    const MareLook* look = nullptr;
 };
 
 struct Stomp : juce::ToggleButton
 {
     void paintButton (juce::Graphics&, bool, bool) override;
+    const MareLook* look = nullptr;
 };
 
 // Faixa de compassos: setas trocam, o meio abre a lista
@@ -58,12 +65,23 @@ struct Sea : juce::Component
 
 private:
     void drawSea (juce::Graphics&);
+    void paintClay (juce::Graphics&);
+    int level() const;
     juce::Rectangle<int> boatArea() const;
     float value (const char* id) const { return proc.state.getRawParameterValue (id)->load(); }
     juce::Image cache;
     juce::String key;
     juce::Rectangle<int> lastBoat;
     double phase = 0;
+};
+
+// Troca de paleta e de visual (cartoon / massinha). Nao mexe no som nem na automacao
+struct LookBar : juce::Component, juce::SettableTooltipClient
+{
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    const MareLook* look = nullptr;
+    std::function<void (int theme, bool clay)> change;
 };
 
 // Face do pedal, sempre em 880 x 560. O editor so aplica a escala.
@@ -79,11 +97,14 @@ public:
 private:
     using APVTS = juce::AudioProcessorValueTreeState;
     void timerCallback() override;
+    void applyLook();
+    void paintBackground (juce::Graphics&);
     float value (const char* id) const { return proc.state.getRawParameterValue (id)->load(); }
 
     MareProcessor& proc;
     MareLook look;
     juce::Image background, grain;
+    LookBar lookBar;
     Sea sea;
     FaceKnob knobs[6];
     std::unique_ptr<APVTS::SliderAttachment> knobAtt[6];
