@@ -67,21 +67,30 @@ private:
     void drawSea (juce::Graphics&);
     void paintClay (juce::Graphics&);
     int level() const;
-    juce::Rectangle<int> boatArea() const;
+    juce::Rectangle<int> boatArea (double) const;
+    void drawBoat (juce::Graphics&, double);
+    double otherPhase() const;
+    bool twoBoats() const;
     float value (const char* id) const { return proc.state.getRawParameterValue (id)->load(); }
     juce::Image cache;
     juce::String key;
-    juce::Rectangle<int> lastBoat;
+    juce::Rectangle<int> lastBoat, lastOther;
     double phase = 0;
 };
 
-// Troca de paleta e de visual (cartoon / massinha). Nao mexe no som nem na automacao
+// Quatro trocas pequenas: paleta e visual (so aparencia), tensao e mono/stereo/ping (som)
 struct LookBar : juce::Component, juce::SettableTooltipClient
 {
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     const MareLook* look = nullptr;
+    static constexpr int starts[] = { 0, 84, 180, 268, 344 };
+    int itemAt (int x) const { int i = 0; while (i < 3 && x >= starts[i + 1]) ++i; return i; }
+    void set (int item, int index);
+    int current (int item) const;
+    juce::StringArray names (int item) const;
     std::function<void (int theme, bool clay)> change;
+    juce::RangedAudioParameter *volts = nullptr, *width = nullptr;
 };
 
 // Face do pedal, sempre em 880 x 560. O editor so aplica a escala.
@@ -105,6 +114,7 @@ private:
     MareLook look;
     juce::Image background, grain;
     LookBar lookBar;
+    int lastModes = -1;
     Sea sea;
     FaceKnob knobs[6];
     std::unique_ptr<APVTS::SliderAttachment> knobAtt[6];

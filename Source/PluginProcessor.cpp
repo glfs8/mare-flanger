@@ -36,6 +36,8 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
     l.add (std::make_unique<B> (id ("matrix"), "Filter Matrix", false));
     l.add (std::make_unique<B> (id ("sync"), "Sync", false));
     l.add (std::make_unique<AudioParameterChoice> (id ("division"), "Division", MareProcessor::divisionNames, 2));
+    l.add (std::make_unique<AudioParameterChoice> (id ("voltage"), "Voltage", StringArray { "Schematic", "Measured" }, 0));
+    l.add (std::make_unique<AudioParameterChoice> (id ("width"), "Stereo Mode", StringArray { "Mono", "Stereo", "Ping" }, 1));
     l.add (std::make_unique<B> (id ("bypass"), "Bypass", false));
     return l;
 }
@@ -75,6 +77,8 @@ void MareProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     p.matrix  = get ("matrix") > 0.5f;
     p.toneHz  = get ("tone");
     p.mix     = get ("mix");
+    p.measured = get ("voltage") > 0.5f;
+    p.stereo  = juce::roundToInt (get ("width"));
     p.outGain = juce::Decibels::decibelsToGain (get ("output"));
 
     if (get ("sync") > 0.5f)

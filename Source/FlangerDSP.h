@@ -18,10 +18,14 @@ namespace mare
 constexpr double kPi = 3.14159265358979323846;
 
 // ===== TENSOES DO LFO E DO CLOCK (calculadas do circuito) =====
-constexpr double kRefVolts  = 15.0 * 820.0 / (3900.0 + 2400.0 + 820.0);   // R22/R23/R24
-constexpr double kLfoLow    = 4.535 * 27.0 / 74.0;                        // triangulo depois de R29/R30
-constexpr double kLfoHigh   = 9.036 * 27.0 / 74.0;
-constexpr double kRangeGain = 100.0 / 22.0;                               // R32/R41
+struct Supply { double ref, low, high, gain; };
+
+// Calculado do esquema: varre de 1.34 a 10.45 V com Range no maximo (Matrix: 1.73 a 9.58 V)
+constexpr Supply kSchematic { 15.0 * 820.0 / (3900.0 + 2400.0 + 820.0), // R22/R23/R24
+                              4.54 * 27.0 / 74.0, 9.04 * 27.0 / 74.0,   // triangulo depois de R29/R30
+                              100.0 / 22.0 };                           // R32/R41
+// Medido num pedal real: 1.26 a 10.31 V (Matrix: 1.69 a 9.24 V)
+constexpr Supply kMeasured { 1.69, 1.6113, 3.2667, 4.4675 };
 constexpr double kMsPerVolt = 0.9536, kClockOffsetVolts = 1.05;           // ajustado na medicao: 0.20 ms a 1.26 V, 8.83 ms a 10.31 V
 constexpr double kSweepLagSeconds = 33.0e3 * 1.0e-6;                      // R33/C16: arredonda o triangulo
 constexpr double kDelayMinMs = 0.20, kDelayMaxMs = 9.0;
@@ -104,6 +108,8 @@ struct Params
     double toneHz = 18000.0; // extra do plugin: escurece o delay. 18 kHz = como no pedal
     double mix = 0.5;        // extra do plugin: 0 limpo, 0.5 como no pedal, 1 so delay
     double outGain = 1.0;
+    bool   measured = false; // tensoes do pedal medido em vez das do esquema
+    int    stereo = 1;       // 0 mono, 1 stereo, 2 ping
     double syncPhase = -1.0; // >= 0: fase travada no host no inicio do bloco
 };
 
@@ -143,26 +149,42 @@ public:
     static double triangle (double phase) { return phase < 0.5 ? phase * 2.0 : 2.0 - phase * 2.0; }
 
     // Tensao que controla o clock. O minimo quase nao muda: Range abre a varredura pra cima.
-    static double sweepVolts (double range, bool matrix, double phase)
+    static double sweepVolts (double range, bool matrix, double phase, bool measured = false)
     {
-        const double gain = 1.0 + kRangeGain * range;
-        if (matrix) return kRefVolts * gain;
-        return kRefVolts + (kLfoLow + (kLfoHigh - kLfoLow) * triangle (phase) - kRefVolts) * gain;
+        const auto& v = measured ? kMeasured : kSchematic;
+        const double gain = 1.0 + v.gain * range;
+        if (matrix) return v.ref * gain;
+        return v.ref + (v.low + (v.high - v.low) * triangle (phase) - v.ref) * gain;
     }
+
+    // Quanto a varredura da direita anda na frente da esquerda, em ciclos
+    static double rightOffset (int stereo) { return stereo == 0 ? 0.0 : (stereo == 1 ? 0.25 : 0.5); }
 
     static double voltsToMs (double v) { return std::clamp (kMsPerVolt * (v - kClockOffsetVolts), kDelayMinMs, kDelayMaxMs); }
     static double targetDelayMs (double range, bool matrix, double phase) { return voltsToMs (sweepVolts (range, matrix, phase)); }
 
     void process (float* const* data, int numCh, int numSamples, const Params& p)
     {
-        numCh = std::min (numCh, (int) ch.size());
+        numCh = std::min ({ numCh, (int) ch.size(), 2 });
         if (p.toneHz != lastTone) { lp.lowpass (fs, p.toneHz); lastTone = p.toneHz; }
         if (p.syncPhase >= 0.0) phase = p.syncPhase - std::floor (p.syncPhase);
 
+        const double offset = numCh > 1 ? rightOffset (p.stereo) : 0.0;
+        const double monoTo = p.stereo == 0 ? 1.0 : 0.0, crossTo = p.stereo == 2 && numCh > 1 ? 1.0 : 0.0;
+        // Com a varredura parada (Matrix), um lado fica um pouco mais longo que o outro
+        const double spread = p.matrix && numCh > 1 ? (p.stereo == 1 ? 1.05 : (p.stereo == 2 ? 1.12 : 1.0)) : 1.0;
+        const auto target = [&] (int c, double r)
+        {
+            double ph = phase + (c == 1 ? offset : 0.0);
+            ph -= std::floor (ph);
+            const double v = sweepVolts (r, p.matrix, ph, p.measured);
+            return c == 1 ? kClockOffsetVolts + (v - kClockOffsetVolts) * spread : v;
+        };
+
         if (! primed)
         {
-            range = p.range; color = p.color; mix = p.mix; out = p.outGain;
-            volts = sweepVolts (range, p.matrix, phase);
+            range = p.range; color = p.color; mix = p.mix; out = p.outGain; mono = monoTo; cross = crossTo;
+            for (int c = 0; c < numCh; ++c) ch[(size_t) c].volts = target (c, range);
             primed = true;
         }
 
@@ -175,62 +197,87 @@ public:
             color += smooth * (p.color - color);
             mix   += smooth * (p.mix - mix);
             out   += smooth * (p.outGain - out);
-            volts += lag * (sweepVolts (range, p.matrix, phase) - volts);
-            delayMs = voltsToMs (volts);
-
-            phase += inc;
-            phase -= std::floor (phase);
-
-            // Com delay longo o clock do BBD fica lento e o agudo some
-            if (--clockCount <= 0)
-            {
-                clockCount = 16;
-                const double clockHz = 256.0 / (delayMs * 0.001);
-                bbdCut = 1.0 - std::exp (-2.0 * kPi * std::min (0.45 * clockHz, 0.49 * fs) / fs);
-            }
-
-            const double d = std::max (3.0, delayMs * 0.001 * fs);
-            const int    di = (int) d;
-            const double f = d - di;
+            mono  += smooth * (monoTo - mono);
+            cross += smooth * (crossTo - cross);
+            const bool updateClock = --clockCount <= 0;
+            if (updateClock) clockCount = 16;
 
             // Metade de baixo do Mix mistura com o som limpo; metade de cima tira o seco
             const double pedal = std::min (1.0, 2.0 * mix);
             const double wetGain = std::max (0.5, mix), dryGain = 1.0 - wetGain;
             const double fb = kLoopMax * color;
+            const double g = post.b[0] * dryGain * pre.b[0], q = g * fb * loop.b[0];
+
+            double x[2] {}, wet[2] {}, known[2] {}, y[2] {}, back[2] {};
+            for (int c = 0; c < numCh; ++c)
+            {
+                x[c] = data[c][n];
+                if (! std::isfinite (x[c])) x[c] = 0.0;
+            }
+            if (numCh > 1)
+            {
+                const double middle = 0.5 * (x[0] + x[1]);
+                for (auto& v : x) v += mono * (middle - v);
+            }
 
             for (int c = 0; c < numCh; ++c)
             {
                 auto& s = ch[(size_t) c];
-                double x = data[c][n];
-                if (! std::isfinite (x)) x = 0.0;
+                s.volts += lag * (target (c, range) - s.volts);
+                const double ms = voltsToMs (s.volts);
+                if (c == 0) delayMs = ms;
+                if (updateClock)
+                {   // com delay longo o clock do BBD fica lento e o agudo some
+                    const double clockHz = 256.0 / (ms * 0.001);
+                    s.bbdCut = 1.0 - std::exp (-2.0 * kPi * std::min (0.45 * clockHz, 0.49 * fs) / fs);
+                }
 
                 // Saida do BBD, interpolacao Hermite cubica
+                const double d = std::max (3.0, ms * 0.001 * fs);
+                const int    di = (int) d;
+                const double f = d - di;
                 const auto at = [&] (int k) { return s.buf[(size_t) ((write - k) & mask)]; };
                 const double ym = at (di - 1), y0 = at (di), y1 = at (di + 1), y2 = at (di + 2);
                 const double c1 = 0.5 * (y1 - ym);
                 const double c2 = ym - 2.5 * y0 + 2.0 * y1 - 0.5 * y2;
                 const double c3 = 0.5 * (y2 - ym) + 1.5 * (y0 - y1);
-                s.bbd += bbdCut * ((((c3 * f + c2) * f + c1) * f + y0) - s.bbd);
-                const double wet = p.toneHz < 17900.0 ? lp.process (s.bbd, s.lpOut) : s.bbd;
+                s.bbd += s.bbdCut * ((((c3 * f + c2) * f + c1) * f + y0) - s.bbd);
+                wet[c] = p.toneHz < 17900.0 ? lp.process (s.bbd, s.lpOut) : s.bbd;
+            }
 
-                // O seco volta pela realimentacao sem atraso nenhum, entao a malha e resolvida exata:
-                // y = post (dry * pre (x + fb * loop (y)) + wet)
-                const double g = post.b[0] * dryGain * pre.b[0];
-                const double y = (g * (x + fb * s.loop.z[0]) + post.b[0] * (dryGain * s.pre.z[0] + wetGain * wet) + s.post.z[0])
-                                 / (1.0 - g * fb * loop.b[0]);
-                const double back = loop.b[0] * y + s.loop.z[0];
-                const double in = x + fb * back;
+            // O seco volta pela realimentacao sem atraso nenhum, entao a malha e resolvida exata.
+            // No ping cada lado realimenta o outro, por isso as duas saidas saem juntas.
+            const auto returned = [&] (double own, double other) { return (1.0 - cross) * own + cross * other; };
+            for (int c = 0; c < numCh; ++c)
+            {
+                const auto& s = ch[(size_t) c];
+                const auto& o = ch[(size_t) (numCh > 1 ? 1 - c : c)];
+                known[c] = g * (x[c] + fb * returned (s.loop.z[0], o.loop.z[0]))
+                         + post.b[0] * (dryGain * s.pre.z[0] + wetGain * wet[c]) + s.post.z[0];
+            }
+            if (numCh > 1)
+            {
+                const double own = 1.0 - q * (1.0 - cross), other = q * cross, det = own * own - other * other;
+                y[0] = (own * known[0] + other * known[1]) / det;
+                y[1] = (own * known[1] + other * known[0]) / det;
+            }
+            else y[0] = known[0] / (1.0 - q);
+
+            for (int c = 0; c < numCh; ++c) back[c] = loop.b[0] * y[c] + ch[(size_t) c].loop.z[0];
+            for (int c = 0; c < numCh; ++c)
+            {
+                auto& s = ch[(size_t) c];
+                const double in = x[c] + fb * returned (back[c], back[numCh > 1 ? 1 - c : c]);
                 const double hot = pre.b[0] * in + s.pre.z[0];
-                const double sum = dryGain * hot + wetGain * wet;
                 pre.push (in, hot, s.pre);
-                post.push (sum, y, s.post);
-                loop.push (y, back, s.loop);
-
+                post.push (dryGain * hot + wetGain * wet[c], y[c], s.post);
+                loop.push (y[c], back[c], s.loop);
                 s.buf[(size_t) write] = 2.0 * std::tanh (0.5 * hot); // o BBD satura suave
-
-                data[c][n] = (float) ((x + pedal * (y - x)) * out);
+                data[c][n] = (float) ((x[c] + pedal * (y[c] - x[c])) * out);
             }
             write = (write + 1) & mask;
+            phase += inc;
+            phase -= std::floor (phase);
         }
     }
 
@@ -243,13 +290,13 @@ private:
         std::vector<double> buf;
         Filter::State pre, post, loop;
         Biquad::State lpOut;
-        double bbd = 0;
+        double bbd = 0, bbdCut = 1, volts = 2;
     };
     std::vector<Channel> ch;
     Filter pre, post, loop;
     Biquad lp;
-    double fs = 48000, smooth = 1, lag = 1, bbdCut = 1, lastTone = -1;
-    double phase = 0, range = 0, color = 0, mix = 0.5, out = 1, volts = 2, delayMs = 1;
+    double fs = 48000, smooth = 1, lag = 1, lastTone = -1;
+    double phase = 0, range = 0, color = 0, mix = 0.5, out = 1, mono = 0, cross = 0, delayMs = 1;
     int size = 0, write = 0, clockCount = 0;
     bool primed = false;
 };

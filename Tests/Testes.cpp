@@ -102,6 +102,25 @@ int main (int argc, char** argv)
                "tensoes da varredura", String (v (1, 0), 2) + " a " + String (v (1, 0.5), 2) + " V");
     }
 
+    {   // Mono, stereo e ping com a mesma entrada nos dois lados
+        const auto diferenca = [&] (int modo, bool entradaDiferente)
+        {
+            mare::Flanger f; f.prepare (48000, 2); mare::Params p; p.stereo = modo; p.color = 1; p.range = 1; p.rateHz = 2;
+            double dif = 0, soma = 0, pico = 0;
+            for (int i = 0; i < 48000 * 4; ++i)
+            {
+                float a = rnd.nextFloat() - 0.5f, b = entradaDiferente ? rnd.nextFloat() - 0.5f : a; float* d[] = { &a, &b };
+                f.process (d, 2, 1, p); dif += (a - b) * (a - b); soma += a * a + b * b; pico = std::max (pico, (double) std::abs (a) + std::abs (b));
+            }
+            return pico < 40 && std::isfinite (pico) ? dif / soma : -1.0;
+        };
+        const double m = diferenca (0, true), s = diferenca (1, false), g = diferenca (2, false);
+        checa (m >= 0 && m < 1e-9, "mono igual nos dois lados", String (m, 12));
+        checa (s > 0.05 && g > 0.05, "stereo e ping abrem o som", String (s, 2) + " / " + String (g, 2));
+        checa (std::abs (mare::Flanger::sweepVolts (1, false, 0, true) - 1.26) < 0.01 && std::abs (mare::Flanger::sweepVolts (1, false, 0.5, true) - 10.31) < 0.01
+               && std::abs (mare::Flanger::sweepVolts (1, true, 0, true) - 9.24) < 0.01, "tensoes medidas no pedal real");
+    }
+
     MareProcessor proc; Head head; proc.setPlayHead (&head);
     juce::MidiBuffer midi;
     const auto roda = [&] (int blocks, int bs, bool ruido)
@@ -163,6 +182,8 @@ int main (int argc, char** argv)
             veste (i, false); foto (("cartoon" + String (i) + ".png").toRawUTF8(), 880);
             veste (i, true);  foto (("massinha" + String (i) + ".png").toRawUTF8(), 880);
         }
+        set (proc, "width", 2); set (proc, "voltage", 1);
+        veste (0, true); foto ("ping_m.png", 880); veste (0, false); foto ("ping_c.png", 880);
         veste (4, true);
         set (proc, "sync", 0); set (proc, "range", 0.3f); set (proc, "rate", 6); set (proc, "color", 0.95f); set (proc, "mix", 0.2f); set (proc, "output", -14); set (proc, "tone", 3000); roda (1, 256, true); foto ("m_livre.png", 880);
         set (proc, "matrix", 1); set (proc, "range", 0.7f); roda (1, 256, true); foto ("m_matrix.png", 880);

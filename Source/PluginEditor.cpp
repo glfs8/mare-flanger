@@ -519,22 +519,35 @@ float Sea::surface (double ph) const
     return look->clay ? 135.0f - 78.0f * h : 130.0f - 68.0f * h;
 }
 
-Rectangle<int> Sea::boatArea() const
+bool Sea::twoBoats() const { return value ("width") > 0.5f && value ("matrix") < 0.5f && proc.getMainBusNumOutputChannels() > 1; }
+
+double Sea::otherPhase() const
 {
-    const float x = seaX + seaW * (float) phase;
-    return Rectangle<float> (150, 130).withCentre ({ x, surface (phase) - 20 }).toNearestInt();
+    const double p = phase + mare::Flanger::rightOffset (roundToInt (value ("width")));
+    return p - std::floor (p);
+}
+
+Rectangle<int> Sea::boatArea (double ph) const
+{
+    const float x = seaX + seaW * (float) ph;
+    return Rectangle<float> (150, 130).withCentre ({ x, surface (ph) - 20 }).toNearestInt();
 }
 
 void Sea::tick()
 {
     phase = value ("matrix") > 0.5f ? 0.5 : (double) proc.phaseForUi.load();
-    const auto now = boatArea();
+    const auto now = boatArea (phase), other = twoBoats() ? boatArea (otherPhase()) : Rectangle<int>();
     String k (look->clay ? "c" : "d");
     k << look->theme;
-    for (auto* id : { "range", "matrix", "sync", "division", "bypass" }) k << value (id) << "|";
+    for (auto* id : { "range", "matrix", "sync", "division", "bypass", "width" }) k << value (id) << "|";
     if (k != key) { key = k; cache = {}; repaint(); }
-    else if (now != lastBoat) { repaint (lastBoat); repaint (now); }
+    else
+    {
+        if (now != lastBoat)    { repaint (lastBoat); repaint (now); }
+        if (other != lastOther) { repaint (lastOther); repaint (other); }
+    }
     lastBoat = now;
+    lastOther = other;
 }
 
 void Sea::drawSea (Graphics& g)
@@ -620,10 +633,17 @@ void Sea::paintClay (Graphics& g)
             else if (beats <= 16) p.draw (g, "dot", q.x - 12, q.y - 12);
         }
 
-    const float slope = (surface (jmin (1.0, phase + 0.02)) - surface (jmax (0.0, phase - 0.02))) / (852 * 0.04f);
-    const auto q = at (14 + 852 * (float) phase, -8);
-    g.addTransform (AffineTransform::rotation (std::atan (slope)).translated (q));
-    p.draw (g, off ? "boatz" : "boat", -60, -64);
+    const auto sail = [&] (double ph)
+    {
+        const float slope = (surface (jmin (1.0, ph + 0.02)) - surface (jmax (0.0, ph - 0.02))) / (852 * 0.04f);
+        const auto q = at (14 + 852 * (float) ph, -8);
+        g.saveState();
+        g.addTransform (AffineTransform::rotation (std::atan (slope)).translated (q));
+        p.draw (g, off ? "boatz" : "boat", -60, -64);
+        g.restoreState();
+    };
+    if (twoBoats()) sail (otherPhase());
+    sail (phase);
 }
 
 void Sea::paint (Graphics& g)
@@ -640,7 +660,13 @@ void Sea::paint (Graphics& g)
     }
     g.drawImage (cache, getLocalBounds().toFloat());
 
-    // barco
+    if (twoBoats()) drawBoat (g, otherPhase()); // canal direito
+    drawBoat (g, phase);
+}
+
+void Sea::drawBoat (Graphics& g, double phase)
+{
+    Graphics::ScopedSaveState save (g);
     const bool off = value ("bypass") > 0.5f;
     const float y = surface (phase), slope = (surface (jmin (1.0, phase + 0.02)) - surface (jmax (0.0, phase - 0.02))) / (seaW * 0.04f);
     g.addTransform (AffineTransform::scale (0.86f).rotated (std::atan (slope)).translated (seaX + seaW * (float) phase, y + 5));
@@ -663,59 +689,107 @@ void Sea::paint (Graphics& g)
 }
 
 //==============================================================================
+StringArray LookBar::names (int item) const
+{
+    if (item == 0) { StringArray a; for (auto& t : themes::all) a.add (t.name); return a; }
+    if (item == 1) return { "Cartoon", "Clay" };
+    if (item == 2) return { "10.45 V", "10.31 V" }; // pico da varredura: esquema / pedal medido
+    return { "Mono", "Stereo", "Ping" };
+}
+
+int LookBar::current (int item) const
+{
+    if (item == 0) return look->theme;
+    if (item == 1) return look->clay ? 1 : 0;
+    auto* p = item == 2 ? volts : width;
+    return p != nullptr ? roundToInt (p->convertFrom0to1 (p->getValue())) : 0;
+}
+
+void LookBar::set (int item, int i)
+{
+    if (item == 0) return change (i, look->clay);
+    if (item == 1) return change (look->theme, i == 1);
+    auto* p = item == 2 ? volts : width;
+    p->beginChangeGesture();
+    p->setValueNotifyingHost (p->convertTo0to1 ((float) i));
+    p->endChangeGesture();
+    repaint();
+}
+
 void LookBar::paint (Graphics& g)
 {
     use (*look);
     const auto& t = themes::all[look->theme];
-    const auto label = [&] (String s, float x)
+    for (int item = 0; item < 4; ++item)
     {
-        auto p = textPath (look->text (look->clay ? 13.0f : 15.0f), look->clay ? s.toUpperCase() : s.toLowerCase());
-        p.applyTransform (AffineTransform::translation (x, 18));
-        if (look->clay) carve (g, shaky (p, 0.3f), t); else engrave (g, shaky (p, 0.3f));
-    };
-    // potinho com as tres cores da paleta
-    const Colour cols[] = { kPanel.interpolatedWith (Colours::white, 0.25f), kTeal, kRed };
-    const auto pot = shaky (oval (13, 13, 10, 10), 0.4f), face = shaky (oval (133, 13, 10, 10), 0.4f, 2);
-    if (look->clay)
-        for (const auto* p : { &pot, &face })
+        const float x = (float) starts[item];
+        const int now = current (item);
+        const auto disc = shaky (oval (x + 13, 13, 10, 10), 0.4f, (float) item);
+        if (look->clay)
         {
             g.setColour (Colour (0x50101c1a));
-            g.fillPath (*p, AffineTransform::translation (1.5f, 2.5f));
+            g.fillPath (disc, AffineTransform::translation (1.5f, 2.5f));
         }
-    g.saveState();
-    g.reduceClipRegion (pot);
-    for (int i = 0; i < 3; ++i)
-    {
-        Path w;
-        w.addPieSegment (-3, -3, 32, 32, (float) i * pi * 2 / 3, (float) (i + 1) * pi * 2 / 3, 0);
-        g.setColour (cols[i]);
-        g.fillPath (w);
+        g.setColour (item == 2 ? kRed : (item == 3 ? kTeal : (look->clay ? kCream : kWhite)));
+        g.fillPath (disc);
+        if (item == 0)
+        {   // potinho com as tres cores da paleta
+            const Colour cols[] = { kPanel.interpolatedWith (Colours::white, 0.25f), kTeal, kRed };
+            g.saveState();
+            g.reduceClipRegion (disc);
+            for (int i = 0; i < 3; ++i)
+            {
+                Path w;
+                w.addPieSegment (x - 3, -3, 32, 32, (float) i * pi * 2 / 3, (float) (i + 1) * pi * 2 / 3, 0);
+                g.setColour (cols[i]);
+                g.fillPath (w);
+            }
+            g.restoreState();
+        }
+        if (look->clay) shade (g, disc); else line (g, disc, 2.6f);
+        g.addTransform (AffineTransform::translation (x, 0));
+        if (item == 1)
+        {
+            g.setColour (kInk);
+            g.fillEllipse (8.6f, 8, 3, 5);
+            g.fillEllipse (14.4f, 8, 3, 5);
+            line (g, svg ("M8 16Q13 20 18 16"), 1.6f);
+        }
+        if (item == 2)
+        {
+            g.setColour (kWhite);
+            g.fillPath (svg ("M14.5 5.5L8.5 14L12.5 14L11 20.5L17.5 11.5L13.3 11.5Z"));
+        }
+        if (item == 3)
+        {   // mono: um ponto; stereo: dois; ping: um de cada lado, em alturas trocadas
+            g.setColour (kWhite);
+            const auto dot = [&g] (float cx, float cy) { g.fillEllipse (cx - 2.6f, cy - 2.6f, 5.2f, 5.2f); };
+            if (now == 0) dot (13, 13);
+            if (now == 1) { dot (9, 13); dot (17, 13); }
+            if (now == 2) { dot (9, 9.5f); dot (17, 16.5f); }
+        }
+        const auto name = names (item)[now];
+        auto p = textPath (look->text (look->clay ? 13.0f : 15.0f), item == 2 ? name : (look->clay ? name.toUpperCase() : name.toLowerCase()));
+        p.applyTransform (AffineTransform::translation (28, 18));
+        p = shaky (p, 0.3f);
+        if (look->clay) carve (g, p, t); else engrave (g, p);
+        g.addTransform (AffineTransform::translation (-x, 0));
     }
-    g.restoreState();
-    // carinha do visual
-    g.setColour (look->clay ? kCream : kWhite);
-    g.fillPath (face);
-    if (look->clay) { shade (g, pot); shade (g, face); }
-    else            { line (g, pot, 2.6f); line (g, face, 2.6f); }
-    g.setColour (kInk);
-    g.fillEllipse (128.6f, 8, 3, 5);
-    g.fillEllipse (134.4f, 8, 3, 5);
-    line (g, svg ("M128 16Q133 20 138 16"), 1.6f);
-    label (t.name, 29);
-    label (look->clay ? "clay" : "cartoon", 149);
 }
 
 void LookBar::mouseUp (const MouseEvent& e)
 {
     if (! e.mouseWasClicked()) return;
-    if (e.x >= 118) return change (look->theme, ! look->clay);
-    if (! e.mods.isPopupMenu()) return change ((look->theme + 1) % themes::count, look->clay);
+    const int item = itemAt (e.x);
+    const auto list = names (item);
+    if (! e.mods.isPopupMenu()) return set (item, (current (item) + 1) % list.size());
     PopupMenu menu;
     menu.setLookAndFeel (&getLookAndFeel());
-    for (int i = 0; i < themes::count; ++i) menu.addItem (i + 1, themes::all[i].name, true, i == look->theme);
-    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<LookBar> (this)] (int r)
+    for (int i = 0; i < list.size(); ++i)
+        menu.addItem (i + 1, item == 2 ? list[i] + (i == 0 ? " (schematic)" : " (measured)") : list[i], true, i == current (item));
+    menu.showMenuAsync (PopupMenu::Options().withTargetComponent (this), [safe = SafePointer<LookBar> (this), item] (int r)
     {
-        if (safe != nullptr && r > 0) safe->change (r - 1, safe->look->clay);
+        if (safe != nullptr && r > 0) safe->set (item, r - 1);
     });
 }
 
@@ -758,7 +832,9 @@ MareFace::MareFace (MareProcessor& p)
     division.look = &look;
     for (Component* c : std::initializer_list<Component*> { &matrix, &sync, &bypass, &division }) addAndMakeVisible (*c);
     lookBar.look = &look;
-    lookBar.setTitle ("Look");
+    lookBar.setTitle ("Look and mode");
+    lookBar.volts = p.state.getParameter ("voltage");
+    lookBar.width = p.state.getParameter ("width");
     lookBar.setMouseCursor (MouseCursor::PointingHandCursor);
     lookBar.change = [this] (int t, bool clay)
     {
@@ -794,7 +870,7 @@ void MareFace::applyLook()
         sync.setBounds (438, 388, 96, 144);
         division.setBounds (534, 400, 136, 116);
         bypass.setBounds (732, 388, 128, 132);
-        lookBar.setBounds (46, 392, 220, 26);
+        lookBar.setBounds (40, 392, 344, 26);
     }
     else
     {
@@ -802,7 +878,7 @@ void MareFace::applyLook()
         sync.setBounds (464, 384, 76, 128);
         division.setBounds (556, 424, 136, 84);
         bypass.setBounds (698, 392, 152, 146);
-        lookBar.setBounds (40, 408, 220, 26);
+        lookBar.setBounds (36, 407, 344, 26);
     }
     sea.tick();
     repaint();
@@ -822,6 +898,8 @@ void MareFace::timerCallback()
     }
     sync.setEnabled (! m);
     division.setEnabled (! m && s);
+    const int modes = lookBar.current (2) * 10 + lookBar.current (3);
+    if (modes != lastModes) { lastModes = modes; lookBar.repaint(); }
     sea.tick();
 }
 

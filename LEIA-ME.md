@@ -30,7 +30,13 @@ O mar no meio do pedal mostra um ciclo inteiro da varredura: a altura é o tempo
 
 ## Visual
 
-Acima do logo tem dois botões. O potinho troca a paleta (Mint, Mustard, Peach, Sky, White); com o botão direito abre a lista. A carinha troca entre cartoon e massinha. Isso fica salvo no projeto e não mexe no som nem na automação.
+Acima do logo tem quatro trocas. Clique passa pra próxima opção, botão direito abre a lista.
+
+- **Paleta** (Mint, Mustard, Peach, Sky, White) e **visual** (cartoon ou massinha): só aparência, ficam salvos no projeto.
+- **Tensão**: 10.45 V é a varredura calculada do esquema; 10.31 V é a medida num pedal real, que chega um pouco mais no agudo.
+- **Mono, Stereo, Ping**: no Stereo a direita anda um quarto de ciclo na frente. No Ping os lados vão em sentidos opostos e a realimentação cruza. Os barcos mostram cada lado.
+
+Tensão e modo mexem no som e podem ser automatizados.
 
 As peças da massinha foram renderizadas em 3D no Blender e ficam juntas em `Arte/massinha.bin`.
 
