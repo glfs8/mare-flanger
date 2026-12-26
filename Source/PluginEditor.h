@@ -93,6 +93,58 @@ struct LookBar : juce::Component, juce::SettableTooltipClient
     juce::RangedAudioParameter *volts = nullptr, *width = nullptr;
 };
 
+// Plaquinha do topo: setas trocam de preset, o meio abre o menu
+struct PresetSign : juce::Component, juce::SettableTooltipClient
+{
+    explicit PresetSign (Presets& p) : presets (p) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void update();
+    Presets& presets;
+    const MareLook* look = nullptr;
+    std::function<void()> toggleMenu;
+    bool menuOpen = false;
+
+private:
+    juce::String shown;
+    bool changed = false;
+};
+
+// Menu de presets, desenhado dentro do pedal. Clicar num nome ja carrega, e o menu fica aberto pra comparar
+struct PresetMenu : juce::Component
+{
+    PresetMenu (Presets&, const MareLook&);
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+    void open();
+    void close();
+    void askName();
+    void tap (juce::Point<int>);
+    juce::TextEditor& nameBox() { return name; }
+    std::function<void()> onChange;
+
+private:
+    enum Action { none = -1, save, saveAs, remove, showFolder, ok, cancel, shut };
+    static constexpr int rows = 10;
+    juce::Rectangle<int> rowBounds (bool factory, int row) const;
+    juce::Rectangle<int> actionBounds (Action) const;
+    int presetAt (juce::Point<int>) const;
+    Action actionAt (juce::Point<int>) const;
+    void drawAction (juce::Graphics&, Action, const juce::String& label, bool enabled);
+    void finishName (bool keep);
+    int countOf (bool factory) const;
+    Presets& presets;
+    const MareLook& look;
+    juce::TextEditor name;
+    int hover = -1, scroll = 0;
+    Action hoverAction = none;
+    bool sure = false;
+    juce::String note;
+};
+
 // Face do pedal, sempre em 880 x 560. O editor so aplica a escala.
 class MareFace : public juce::Component, private juce::Timer
 {
@@ -102,6 +154,7 @@ public:
     ~MareFace() override;
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
+    PresetMenu& presetMenu() { return menu; }
 
 private:
     using APVTS = juce::AudioProcessorValueTreeState;
@@ -114,7 +167,9 @@ private:
     MareLook look;
     juce::Image background, grain;
     LookBar lookBar;
-    int lastModes = -1;
+    PresetMenu menu;
+    PresetSign sign;
+    int lastModes = -1, ticks = 0;
     Sea sea;
     FaceKnob knobs[6];
     std::unique_ptr<APVTS::SliderAttachment> knobAtt[6];
@@ -129,6 +184,7 @@ class MareEditor : public juce::AudioProcessorEditor
 public:
     explicit MareEditor (MareProcessor&);
     void resized() override;
+    MareFace& pedal() { return face; }
 
 private:
     MareProcessor& proc;

@@ -28,6 +28,14 @@ O script baixa o JUCE, compila e instala em `~/Library/Audio/Plug-Ins`. Depois, 
 
 O mar no meio do pedal mostra um ciclo inteiro da varredura: a altura é o tempo de delay e o barco é a posição atual. Com Sync, os números marcam os compassos.
 
+## Presets
+
+A plaquinha no topo mostra o preset atual. As setas passam pro anterior e pro próximo, e clicar no nome abre o menu. Um ponto vermelho avisa que você mexeu e ainda não salvou.
+
+No menu, clicar num nome já carrega, e ele fica aberto pra comparar. **Save** regrava o seu preset atual, **Save as** cria um novo, **Delete** pede confirmação e manda pro Lixo, e **Folder** abre a pasta dos arquivos (`~/Library/Audio/Presets/George Faria/Mare`). Pra levar presets pra outro computador, copie os arquivos `.mare`.
+
+Presets guardam só o som: paleta, visual e bypass ficam como estão.
+
 ## Visual
 
 Acima do logo tem quatro trocas. Clique passa pra próxima opção, botão direito abre a lista.

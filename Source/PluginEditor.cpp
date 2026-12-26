@@ -794,10 +794,329 @@ void LookBar::mouseUp (const MouseEvent& e)
 }
 
 //==============================================================================
+namespace
+{
+// Letra sobre a massa ou o papel creme do menu
+const Theme kPaper { "Paper", 0xffe9ddbb, 0xff3a4a48, 0xffd1493f, 0.86f, "" };
+
+void write (Graphics& g, const MareLook& look, const Path& p, float alpha = 1.0f)
+{
+    if (look.clay) return carve (g, p, kPaper, alpha);
+    g.setColour (kInk.withAlpha (alpha));
+    g.fillPath (p);
+}
+
+Path label (const MareLook& look, const String& s, float x, float baseline, float size)
+{
+    auto p = textPath (look.text (size), look.clay ? s.toUpperCase() : s);
+    p.applyTransform (AffineTransform::translation (x, baseline));
+    return shaky (p, 0.3f, baseline);
+}
+}
+
+void PresetSign::update()
+{
+    const auto now = presets.currentName();
+    const bool m = presets.modified();
+    if (now != shown || m != changed) { shown = now; changed = m; repaint(); }
+}
+
+void PresetSign::paint (Graphics& g)
+{
+    use (*look);
+    if (look->clay) look->pieces.draw (g, "sign", 0, 0);
+    else
+    {
+        Path b;
+        b.addRoundedRectangle (16.0f, 2.0f, 196.0f, 25.0f, 5.0f);
+        ink (g, shaky (b, 0.9f, 3), kCream, 4.0f);
+    }
+    for (float side : { -1.0f, 1.0f })
+    {
+        Path a;
+        a.addTriangle (114 + side * 78, 9, 114 + side * 78, 20, 114 + side * 87, 14.5f);
+        g.setColour (kRed);
+        g.fillPath (shaky (a, 0.3f));
+    }
+    const float size = look->clay ? 15.0f : 17.0f;
+    auto t = label (*look, shown, 0, 0, size);
+    const auto b = t.getBounds();
+    const float fit = jmin (1.0f, 134.0f / jmax (1.0f, b.getWidth()));
+    t.applyTransform (AffineTransform::translation (-b.getCentreX(), 0).scaled (fit).translated (114, 20));
+    write (g, *look, t);
+    if (changed) { g.setColour (kRed); g.fillEllipse (jmin (180.0f, 119 + b.getWidth() * fit * 0.5f), 8, 5, 5); } // mexeu e nao salvou
+}
+
+void PresetSign::mouseUp (const MouseEvent& e)
+{
+    if (! e.mouseWasClicked() || e.y > 29) return;
+    if (e.x < 50) presets.step (-1);
+    else if (e.x > 178) presets.step (1);
+    else toggleMenu();
+    update();
+}
+
+PresetMenu::PresetMenu (Presets& p, const MareLook& l) : presets (p), look (l)
+{
+    name.setInputRestrictions (24);
+    name.setSelectAllWhenFocused (true);
+    name.setIndents (8, 4);
+    name.onReturnKey = [this] { finishName (true); };
+    name.onEscapeKey = [this] { finishName (false); };
+    addChildComponent (name);
+    setVisible (false);
+}
+
+int PresetMenu::countOf (bool factory) const
+{
+    int n = 0;
+    for (const auto& i : presets.items()) n += i.factory == factory ? 1 : 0;
+    return n;
+}
+
+Rectangle<int> PresetMenu::rowBounds (bool factory, int row) const { return { factory ? 146 : 446, 76 + row * 29, 284, 28 }; }
+
+Rectangle<int> PresetMenu::actionBounds (Action a) const
+{
+    switch (a)
+    {
+        case save:       return { 150, 384, 90, 30 };
+        case saveAs:     return { 256, 384, 110, 30 };
+        case remove:     return { 446, 384, 110, 30 };
+        case showFolder: return { 574, 384, 110, 30 };
+        case ok:         return { 470, 384, 80, 30 };
+        case cancel:     return { 566, 384, 110, 30 };
+        case shut:       return { 706, 40, 32, 32 };
+        case none:       break;
+    }
+    return {};
+}
+
+int PresetMenu::presetAt (Point<int> p) const
+{
+    const int first = countOf (true);
+    for (int r = 0; r < rows; ++r)
+    {
+        if (rowBounds (true, r).contains (p) && r < first) return r;
+        if (rowBounds (false, r).contains (p) && r + scroll < countOf (false)) return first + r + scroll;
+    }
+    return -1;
+}
+
+PresetMenu::Action PresetMenu::actionAt (Point<int> p) const
+{
+    if (actionBounds (shut).contains (p)) return shut;
+    const bool naming = name.isVisible();
+    for (auto a : { save, saveAs, remove, showFolder, ok, cancel })
+        if ((a == ok || a == cancel) == naming && actionBounds (a).contains (p)) return a;
+    return none;
+}
+
+void PresetMenu::open()
+{
+    presets.refresh();
+    note = {};
+    sure = false;
+    name.setVisible (false);
+    const int mine = presets.current() - countOf (true);
+    scroll = jlimit (0, jmax (0, countOf (false) - rows), mine - rows / 2);
+    setVisible (true);
+    repaint();
+}
+
+void PresetMenu::close()
+{
+    name.setVisible (false);
+    setVisible (false);
+    if (onChange) onChange();
+}
+
+void PresetMenu::askName()
+{
+    note = {};
+    name.setFont (look.text (19));
+    name.setColour (TextEditor::backgroundColourId, kWhite);
+    name.setColour (TextEditor::textColourId, kInk);
+    name.setColour (TextEditor::outlineColourId, kInk);
+    name.setColour (TextEditor::focusedOutlineColourId, kRed);
+    name.setColour (TextEditor::highlightColourId, kRed.withAlpha (0.35f));
+    name.setColour (TextEditor::highlightedTextColourId, kInk);
+    name.applyFontToAllText (look.text (19));
+    name.applyColourToAllText (kInk);
+    name.setBounds (150, 383, 300, 31);
+    name.setText (presets.freeName (presets.currentName()), false);
+    name.setVisible (true);
+    if (isShowing()) name.grabKeyboardFocus();
+    repaint();
+}
+
+void PresetMenu::finishName (bool keep)
+{
+    if (keep)
+    {
+        const auto wanted = Presets::cleanName (name.getText());
+        bool taken = false;
+        for (const auto& i : presets.items()) taken = taken || i.name.equalsIgnoreCase (wanted);
+        if (wanted.isEmpty()) note = "Type a name first";
+        else if (taken) note = "That name is taken";
+        else if (! presets.saveAs (wanted)) note = "Could not write the file";
+        else note = {};
+        if (note.isNotEmpty()) return repaint();
+        scroll = jlimit (0, jmax (0, countOf (false) - rows), presets.current() - countOf (true) - rows / 2);
+    }
+    note = {};
+    name.setVisible (false);
+    if (onChange) onChange();
+    repaint();
+}
+
+void PresetMenu::mouseMove (const MouseEvent& e)
+{
+    const int h = presetAt (e.getPosition());
+    const auto a = actionAt (e.getPosition());
+    setMouseCursor (h >= 0 || a != none ? MouseCursor::PointingHandCursor : MouseCursor::NormalCursor);
+    if (h != hover || a != hoverAction) { hover = h; hoverAction = a; repaint(); }
+}
+
+void PresetMenu::mouseExit (const MouseEvent&) { hover = -1; hoverAction = none; repaint(); }
+
+void PresetMenu::mouseWheelMove (const MouseEvent&, const MouseWheelDetails& w)
+{
+    const int to = jlimit (0, jmax (0, countOf (false) - rows), scroll + (w.deltaY < 0 ? 1 : -1));
+    if (to != scroll) { scroll = to; repaint(); }
+}
+
+void PresetMenu::mouseUp (const MouseEvent& e) { tap (e.getPosition()); }
+
+void PresetMenu::tap (Point<int> at)
+{
+    if (! Rectangle<int> (122, 28, 636, 408).contains (at)) return close();
+    const int i = presetAt (at);
+    const auto a = actionAt (at);
+    if (a != remove) sure = false;
+    if (i >= 0 && ! name.isVisible()) presets.load (i);
+    const bool mine = presets.current() >= countOf (true);
+    switch (a)
+    {
+        case save:       if (mine) presets.save(); else return askName(); break;
+        case saveAs:     return askName();
+        case remove:     if (! mine) break;
+                         if (sure) presets.removeCurrent();
+                         sure = ! sure;
+                         break;
+        case showFolder: Presets::folder().createDirectory(); Presets::folder().startAsProcess(); break;
+        case ok:         return finishName (true);
+        case cancel:     return finishName (false);
+        case shut:       return close();
+        case none:       break;
+    }
+    if (onChange) onChange();
+    repaint();
+}
+
+void PresetMenu::drawAction (Graphics& g, Action a, const String& text, bool enabled)
+{
+    const auto r = actionBounds (a).toFloat();
+    const float x = r.getX() + 14, y = r.getCentreY(), alpha = enabled ? 1.0f : 0.35f;
+    const auto disc = shaky (oval (x, y, hoverAction == a && enabled ? 12.5f : 11.0f, hoverAction == a && enabled ? 12.5f : 11.0f), 0.4f, (float) a);
+    g.beginTransparencyLayer (alpha);
+    if (look.clay) { g.setColour (Colour (0x50101c1a)); g.fillPath (disc, AffineTransform::translation (1.5f, 2.5f)); }
+    g.setColour (a == remove || a == cancel || a == shut ? kRed : kTeal);
+    g.fillPath (disc);
+    if (look.clay) shade (g, disc); else line (g, disc, 2.8f);
+    Path icon;
+    const auto seg = [&] (float x1, float y1, float x2, float y2) { icon.startNewSubPath (x + x1, y + y1); icon.lineTo (x + x2, y + y2); };
+    if (a == save)       { seg (0, -5, 0, 2.5f); seg (-3.5f, -0.5f, 0, 3); seg (3.5f, -0.5f, 0, 3); seg (-5, 6, 5, 6); }
+    if (a == saveAs)     { seg (-5, 0, 5, 0); seg (0, -5, 0, 5); }
+    if (a == remove || a == cancel || a == shut) { seg (-3.8f, -3.8f, 3.8f, 3.8f); seg (3.8f, -3.8f, -3.8f, 3.8f); }
+    if (a == ok)         { seg (-4.5f, 0.5f, -1, 4); seg (-1, 4, 5, -3.5f); }
+    if (a == showFolder) { seg (-5, -3.5f, -1, -3.5f); seg (-1, -3.5f, 0.5f, -1.8f); seg (0.5f, -1.8f, 5, -1.8f); seg (5, -1.8f, 5, 4); seg (5, 4, -5, 4); seg (-5, 4, -5, -3.5f); }
+    line (g, icon, 2.2f, kWhite);
+    write (g, look, label (look, text, r.getX() + 32, r.getCentreY() + 6, look.clay ? 15.0f : 18.0f));
+    g.endTransparencyLayer();
+}
+
+void PresetMenu::paint (Graphics& g)
+{
+    use (look);
+    g.fillAll (Colour (0x59100c0a));
+    if (look.clay) look.pieces.draw (g, "board", 112, 20);
+    else
+    {
+        Path b;
+        b.addRoundedRectangle (124.0f, 30.0f, 632.0f, 404.0f, 16.0f);
+        b = shaky (b, 1.3f, 5);
+        g.setColour (kInk.withAlpha (0.45f));
+        g.fillPath (b, AffineTransform::translation (6, 8));
+        ink (g, b, kCream, 7);
+        Path fold;
+        fold.startNewSubPath (438, 52); fold.lineTo (438, 366);
+        line (g, shaky (fold, 0.8f), 2.0f, kInk.withAlpha (0.3f));
+    }
+
+    const float big = look.clay ? 21.0f : 25.0f, small = look.clay ? 16.0f : 19.0f;
+    write (g, look, label (look, "Factory", 156, 66, big));
+    write (g, look, label (look, "Yours", 456, 66, big));
+
+    const int first = countOf (true), mineCount = countOf (false), now = presets.current();
+    const auto row = [&] (int index, Rectangle<int> r)
+    {
+        const auto& item = presets.items()[(size_t) index];
+        const bool on = index == now;
+        if (on || index == hover)
+        {
+            Path b;
+            b.addRoundedRectangle (r.toFloat().reduced (1, 1.5f), 8);
+            b = shaky (b, 0.6f, (float) index);
+            if (on && look.clay) { g.setColour (Colour (0x40101c1a)); g.fillPath (b, AffineTransform::translation (1.5f, 2.5f)); }
+            g.setColour (on ? kRed : kTeal.withAlpha (0.18f));
+            g.fillPath (b);
+            if (on && look.clay)
+            {
+                g.setGradientFill (ColourGradient::vertical (Colours::white.withAlpha (0.22f), (float) r.getY(), Colours::black.withAlpha (0.16f), (float) r.getBottom()));
+                g.fillPath (b);
+            }
+            else if (on) line (g, b, 3);
+        }
+        const auto t = label (look, item.name, (float) r.getX() + 12, (float) r.getY() + 20, small);
+        if (on) { g.setColour (kWhite); g.fillPath (t); }
+        else write (g, look, t);
+        if (on && presets.modified()) { g.setColour (kWhite); g.fillEllipse ((float) r.getRight() - 20, (float) r.getCentreY() - 3.5f, 7, 7); }
+    };
+    for (int r = 0; r < jmin (rows, first); ++r) row (r, rowBounds (true, r));
+    for (int r = 0; r < rows && r + scroll < mineCount; ++r) row (first + r + scroll, rowBounds (false, r));
+    if (mineCount == 0)
+    {
+        write (g, look, label (look, "Nothing here yet.", 458, 100, small), 0.75f);
+        write (g, look, label (look, "Move the knobs, then save as.", 458, 126, small), 0.75f);
+    }
+    if (mineCount > rows)
+    {   // onde a lista esta
+        const float h = 288.0f * rows / (float) mineCount, y = 76 + (288.0f - h) * (float) scroll / (float) (mineCount - rows);
+        g.setColour (kTeal.withAlpha (0.7f));
+        g.fillRoundedRectangle (735, y, 6, h, 3);
+    }
+
+    drawAction (g, shut, "", true);
+    if (name.isVisible())
+    {
+        drawAction (g, ok, "Save", true);
+        drawAction (g, cancel, "Cancel", true);
+        if (note.isNotEmpty()) { g.setColour (kRed.darker (0.2f)); g.fillPath (label (look, note, 156, 380, small)); }
+        return;
+    }
+    const bool mine = now >= first;
+    drawAction (g, save, "Save", mine && presets.modified());
+    drawAction (g, saveAs, "Save as", true);
+    drawAction (g, remove, sure && mine ? "Sure?" : "Delete", mine);
+    drawAction (g, showFolder, "Folder", true);
+}
+
+//==============================================================================
 MareFace::MareFace (MareProcessor& p)
     : proc (p),
       grain (Image::ARGB, 256, 256, true),
-      sea (p), division (*p.state.getParameter ("division"))
+      sea (p), menu (p.presets, look), sign (p.presets), division (*p.state.getParameter ("division"))
 {
     setLookAndFeel (&look);
     {
@@ -846,8 +1165,17 @@ MareFace::MareFace (MareProcessor& p)
     matrixAtt = std::make_unique<APVTS::ButtonAttachment> (p.state, "matrix", matrix);
     syncAtt   = std::make_unique<APVTS::ButtonAttachment> (p.state, "sync", sync);
     bypassAtt = std::make_unique<APVTS::ButtonAttachment> (p.state, "bypass", bypass);
+    menu.onChange = [this] { sign.menuOpen = menu.isVisible(); sign.update(); };
+    sign.look = &look;
+    sign.setTitle ("Presets");
+    sign.toggleMenu = [this] { if (menu.isVisible()) menu.close(); else { menu.open(); menu.toFront (false); sign.toFront (false); } };
+    addChildComponent (menu);
+    addAndMakeVisible (sign);
+    menu.setBounds (0, 0, W, H);
+    sign.setBounds (326, 0, 228, 40);
     setSize (W, H);
     applyLook();
+    sign.update();
     timerCallback();
     startTimerHz (40);
 }
@@ -898,6 +1226,7 @@ void MareFace::timerCallback()
     }
     sync.setEnabled (! m);
     division.setEnabled (! m && s);
+    if (++ticks % 8 == 0) { sign.update(); if (menu.isVisible() && ! menu.isMouseButtonDown()) menu.repaint(); }
     const int modes = lookBar.current (2) * 10 + lookBar.current (3);
     if (modes != lastModes) { lastModes = modes; lookBar.repaint(); }
     sea.tick();

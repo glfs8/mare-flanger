@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
-project(MareFlanger VERSION 0.6.0 LANGUAGES C CXX)
+project(MareFlanger VERSION 0.7.0 LANGUAGES C CXX)
 if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
@@ -40,7 +40,7 @@ juce_add_plugin(MareFlanger
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD ${COPIAR_PLUGIN})
 
-target_sources(MareFlanger PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Look.cpp)
+target_sources(MareFlanger PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Look.cpp Source/Presets.cpp)
 target_compile_definitions(MareFlanger PUBLIC
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
 target_link_libraries(MareFlanger
@@ -49,7 +49,7 @@ target_link_libraries(MareFlanger
 
 if(COMPILAR_TESTES)
     juce_add_console_app(MareTestes PRODUCT_NAME "MareTestes")
-    target_sources(MareTestes PRIVATE Tests/Testes.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Look.cpp)
+    target_sources(MareTestes PRIVATE Tests/Testes.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Look.cpp Source/Presets.cpp)
     target_include_directories(MareTestes PRIVATE Source)
     target_compile_definitions(MareTestes PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
         JucePlugin_Name="Mare")

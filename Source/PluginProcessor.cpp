@@ -45,7 +45,7 @@ static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout()
 MareProcessor::MareProcessor()
     : AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      state (*this, nullptr, "MARE", makeLayout()) {}
+      state (*this, nullptr, "MARE", makeLayout()), presets (state) {}
 
 bool MareProcessor::isBusesLayoutSupported (const BusesLayout& l) const
 {

@@ -160,6 +160,54 @@ int main (int argc, char** argv)
         checa (pct < 10, "uso de CPU", String (pct, 2) + " % de um nucleo");
     }
 
+    {   // Presets: salvar, trocar, carregar, regravar, apagar e voltar com o projeto
+        Presets::testFolder = juce::File::getSpecialLocation (juce::File::tempDirectory).getNonexistentChildFile ("mare_presets", "");
+        MareProcessor a; auto& p = a.presets; p.refresh();
+        const int fabrica = (int) p.items().size();
+        checa (fabrica == 10 && p.current() == 0 && ! p.modified(), "abre no Default");
+        set (a, "color", 0.33f); set (a, "tone", 4321); set (a, "width", 2); set (a, "rate", 0.77f);
+        checa (p.modified(), "percebe que mexeu");
+        checa (p.saveAs ("Meu / teste: 1") && (int) p.items().size() == fabrica + 1 && ! p.modified(), "salva preset novo", p.currentName());
+        const auto meu = p.currentName();
+        p.load (3); checa (p.currentName() == "Eight Bar Rise" && a.state.getRawParameterValue ("sync")->load() > 0.5f, "carrega preset de fabrica");
+        p.step (-1); checa (p.currentName() == "Slow Jet", "seta volta um");
+        p.load (fabrica);
+        checa (p.currentName() == meu && std::abs (a.state.getRawParameterValue ("color")->load() - 0.33f) < 0.001f && std::abs (a.state.getRawParameterValue ("tone")->load() - 4321) < 5
+               && a.state.getRawParameterValue ("width")->load() > 1.5f && std::abs (a.state.getRawParameterValue ("rate")->load() - 0.77f) < 0.01f, "recupera todos os valores");
+        set (a, "color", 0.9f); checa (p.modified() && p.save() && ! p.modified(), "regrava por cima");
+        checa (p.freeName ("Default") == "Default 2", "sugere nome livre");
+        juce::MemoryBlock m; a.getStateInformation (m);
+        MareProcessor b; b.setStateInformation (m.getData(), (int) m.getSize());
+        checa (b.presets.currentName() == meu && ! b.presets.modified(), "projeto lembra o preset");
+        Presets::folder().getChildFile ("quebrado.mare").replaceWithText ("<lixo");
+        p.refresh(); checa ((int) p.items().size() == fabrica + 1, "ignora arquivo quebrado");
+        p.load (0); checa (! p.save() && ! p.removeCurrent(), "fabrica nao regrava nem apaga");
+        p.load (fabrica); checa (p.removeCurrent() && (int) p.items().size() == fabrica, "apaga preset");
+        {   // o menu, clicando nos lugares de verdade
+            std::unique_ptr<juce::AudioProcessorEditor> ed (a.createEditor()); auto& menu = dynamic_cast<MareEditor*> (ed.get())->pedal().presetMenu();
+            menu.open(); menu.tap ({ 200, 76 + 29 * 6 + 14 });
+            checa (p.currentName() == "Ping Tide" && menu.isVisible(), "menu: clicar carrega e fica aberto");
+            set (a, "color", 0.2f); menu.tap ({ 270, 399 }); menu.nameBox().setText ("Clicado"); menu.tap ({ 490, 399 });
+            checa (p.currentName() == "Clicado" && ! p.modified(), "menu: save as");
+            set (a, "color", 0.4f); menu.tap ({ 170, 399 }); checa (! p.modified(), "menu: save");
+            menu.tap ({ 200, 90 }); menu.tap ({ 500, 90 }); checa (p.currentName() == "Clicado" && std::abs (a.state.getRawParameterValue ("color")->load() - 0.4f) < 0.01f, "menu: volta pro meu preset");
+            menu.tap ({ 470, 399 }); const bool ainda = (int) p.items().size() == fabrica + 1; menu.tap ({ 470, 399 });
+            checa (ainda && (int) p.items().size() == fabrica, "menu: apagar pede confirmacao");
+            menu.tap ({ 20, 500 }); checa (! menu.isVisible(), "menu: clicar fora fecha");
+        }
+        // nivel dos presets de fabrica em relacao a entrada
+        for (int i = 0; i < fabrica; ++i)
+        {
+            p.load (i); a.prepareToPlay (48000, 512); juce::AudioBuffer<float> buf (2, 512); double ein = 0, eout = 0, lp = 0; juce::Random r2 (3); juce::MidiBuffer mb;
+            for (int k = 0; k < 900; ++k)
+            {
+                for (int n = 0; n < 512; ++n) { lp += 0.12 * (r2.nextFloat() - 0.5 - lp); buf.setSample (0, n, (float) lp); buf.setSample (1, n, (float) lp); ein += 2 * lp * lp; }
+                a.processBlock (buf, mb); for (int c = 0; c < 2; ++c) for (int n = 0; n < 512; ++n) eout += buf.getSample (c, n) * buf.getSample (c, n);
+            }
+            const double db = 10 * std::log10 (eout / ein);
+            checa (std::abs (db + 1) < 1.5, "nivel de " + p.items()[(size_t) i].name, String (db, 1) + " dB");
+        }
+    }
     if (argc > 1)
     {   // Imagens da interface
         const juce::File dir { String (argv[1]) };
@@ -182,6 +230,17 @@ int main (int argc, char** argv)
             veste (i, false); foto (("cartoon" + String (i) + ".png").toRawUTF8(), 880);
             veste (i, true);  foto (("massinha" + String (i) + ".png").toRawUTF8(), 880);
         }
+        for (auto* n : { "Lagoa", "Verso limpo", "Refrao aberto" }) { set (proc, "color", proc.state.getRawParameterValue ("color")->load() + 0.03f); proc.presets.saveAs (n); }
+        for (int c = 0; c < 2; ++c)
+            for (int modo = 0; modo < 2; ++modo)
+            {
+                veste (0, c == 1); proc.presets.load (modo ? 2 : 11); set (proc, "mix", 0.45f);
+                std::unique_ptr<juce::AudioProcessorEditor> ed (proc.createEditor()); auto& menu = dynamic_cast<MareEditor*> (ed.get())->pedal().presetMenu();
+                menu.open(); if (modo) menu.askName();
+                juce::PNGImageFormat png; const auto f = dir.getChildFile ("menu" + String (c) + String (modo) + ".png"); f.deleteFile(); juce::FileOutputStream s (f);
+                png.writeImageToStream (ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f), s);
+            }
+        proc.presets.load (0); set (proc, "sync", 1); set (proc, "color", 0.6f);
         set (proc, "width", 2); set (proc, "voltage", 1);
         veste (0, true); foto ("ping_m.png", 880); veste (0, false); foto ("ping_c.png", 880);
         veste (4, true);

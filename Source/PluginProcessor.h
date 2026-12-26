@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "FlangerDSP.h"
+#include "Presets.h"
 
 class MareProcessor : public juce::AudioProcessor
 {
@@ -30,6 +31,7 @@ public:
     // Em seminimas, considerando 4/4
     static constexpr double divisionBeats[] = { 32, 16, 8, 4, 2, 1, 0.5 };
     juce::AudioProcessorValueTreeState state;
+    Presets presets;
     std::atomic<float> delayMsForUi { 1.3f }, phaseForUi { 0.0f };
 
 private:
