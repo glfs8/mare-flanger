@@ -135,8 +135,8 @@ void ClayKnob::paint (Graphics& g)
     if (const float alpha = hint.alpha(); alpha > 0)
     {
         const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
-        const auto t = (idle ? idleText : getTextFromValue (getValue()));
-        carve (g, straightText (look->text (kLetter), t.toLowerCase(), c.x, c.y + 78), themes::all[look->theme], alpha);
+        const auto t = idle ? idleText.toLowerCase() : getTextFromValue (getValue());
+        carve (g, straightText (look->text (kLetter), t, c.x, c.y + 78), themes::all[look->theme], alpha);
     }
     // apagado quando nao age no momento, desbotado no bypass
     if (idle) g.beginTransparencyLayer (0.6f);
@@ -197,7 +197,7 @@ void BarsKnob::paint (Graphics& g)
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
     look->pieces.draw (g, "sel" + String (index), 22, 16);
     g.endTransparencyLayer();
-    paintName (g, *this, *look, "BARS", 600, hint.alpha());
+    paintName (g, *this, *look, "bars", 600, hint.alpha());
 }
 
 //==============================================================================
