@@ -229,10 +229,7 @@ int main (int argc, char** argv)
         {
             veste (i); foto (("massinha" + String (i) + ".png").toRawUTF8(), 880);
         }
-        veste (4); set (proc, "sync", 1); 
-        for (auto* q : { "rate", "range", "color", "tone", "mix", "output" }) printf ("V %s %f\n", q, proc.state.getParameter (q)->getValue());
-{ int e = 0; FaceKnob::plain = true; for (juce::uint32 c : { 0xff26343fu, 0xff2f5a72u, 0xffc4513fu, 0xff7f8c45u }) { ClayCache::knobColour = c; foto (("aeon" + String (e++) + ".png").toRawUTF8(), 880); } }
-        FaceKnob::plain = false;
+        set (proc, "bypass", 1); veste (4); foto ("bypass.png", 880); set (proc, "bypass", 0);
         for (auto* n : { "Lagoa", "Verso limpo", "Refrao aberto" }) { set (proc, "color", proc.state.getRawParameterValue ("color")->load() + 0.03f); proc.presets.saveAs (n); }
         for (int c = 0; c < 1; ++c)
             for (int modo = 0; modo < 2; ++modo)

@@ -6,12 +6,13 @@ struct Theme
 {
     const char* name;
     juce::uint32 panel, sea, red;
+    juce::uint32 knob;         // knobs, na cor das letras
     float ink;                 // quanto o risco na massa escurece
 };
 
 namespace themes
 {
-constexpr int count = 5;
+constexpr int count = 5, standard = 4;
 extern const Theme all[count];
 }
 
@@ -35,7 +36,6 @@ private:
 class ClayCache
 {
 public:
-    static juce::uint32 knobColour;
     void setTheme (int t) { if (t != theme) { theme = t; items.clear(); bytes = 0; } }
     void draw (juce::Graphics&, const juce::String& name, float x, float y, bool gray = false);
     juce::String frame (const juce::String& prefix, float proportion) const { return pack->frame (prefix, proportion); }

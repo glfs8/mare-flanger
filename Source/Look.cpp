@@ -3,11 +3,11 @@
 
 const Theme themes::all[themes::count] =
 {
-    { "Mint",    0xffa9cfae, 0xff1f6f78, 0xffd1493f, 0.56f },
-    { "Mustard", 0xffe9b04a, 0xff1f6f78, 0xffc9402a, 0.62f },
-    { "Peach",   0xfff0b594, 0xff3d5a80, 0xffc23b4a, 0.62f },
-    { "Sky",     0xffa9cbe0, 0xff28507a, 0xffe0693a, 0.60f },
-    { "Alabaster", 0xffdedcd0, 0xff2f5a72, 0xffc4513f, 0.95f },
+    { "Mint",      0xffa9cfae, 0xff1f6f78, 0xffd1493f, 0xff1d3f40, 0.90f },
+    { "Mustard",   0xffe9b04a, 0xff1f6f78, 0xffc9402a, 0xff233c37, 0.90f },
+    { "Peach",     0xfff0b594, 0xff3d5a80, 0xffc23b4a, 0xff2f3540, 0.90f },
+    { "Sky",       0xffa9cbe0, 0xff28507a, 0xffe0693a, 0xff203345, 0.90f },
+    { "Alabaster", 0xffdedcd0, 0xff2f5a72, 0xffc4513f, 0xff26343f, 0.95f },
 };
 
 ClayPack::ClayPack()
@@ -23,7 +23,7 @@ ClayPack::ClayPack()
         q.data = p;
         p += q.jpg + q.png;
         pieces[name] = q;
-        // "k0_07" e "sea03" sao quadros numerados
+        // "L0_07" e "sea03" sao quadros numerados
         const auto prefix = name.trimCharactersAtEnd ("0123456789");
         if (prefix != name) ++frames[prefix];
         if (name == "plate") scale = (float) q.w / width;
@@ -101,8 +101,7 @@ juce::Image ClayPack::load (const juce::String& name, const Theme& t, bool gray)
 }
 
 // Os knobs lisos usam a massa do mar pintada na cor deles
-juce::uint32 ClayCache::knobColour = 0xff26343f;
-static Theme dressed (const juce::String& piece, Theme t) { if (piece.startsWithChar ('L')) t.sea = ClayCache::knobColour; return t; }
+static Theme dressed (const juce::String& piece, Theme t) { if (piece.startsWithChar ('L')) t.sea = t.knob; return t; }
 
 void ClayCache::draw (juce::Graphics& g, const juce::String& name, float x, float y, bool gray)
 {

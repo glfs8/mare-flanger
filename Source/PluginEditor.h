@@ -27,15 +27,14 @@ private:
     bool held = false;
 };
 
-// Knob com cara: o nariz aponta o valor. Nome e valor gravados em volta.
-struct FaceKnob : juce::Slider
+// Knob liso na cor das letras, com ponteiro claro. O valor aparece embaixo ao mexer.
+struct ClayKnob : juce::Slider
 {
     enum Who { rate, range, color, tone, mix, output };
     void place (int index);
     void paint (juce::Graphics&) override;
     bool hitTest (int x, int y) override;
     Who who = rate;
-    inline static bool plain = false;
     const MareLook* look = nullptr;
     bool asleep = false, idle = false; // bypass; sem efeito no momento
     juce::String label, idleText;
@@ -175,7 +174,7 @@ public:
     ~MareFace() override;
     void paint (juce::Graphics&) override;
     PresetMenu& presetMenu() { return menu; }
-    FaceKnob& knob (int i) { return knobs[i]; }
+    ClayKnob& knob (int i) { return knobs[i]; }
     void showHints();
     void tickHints();
 
@@ -194,7 +193,7 @@ private:
     PresetSign sign;
     int lastModes = -1, ticks = 0;
     Sea sea;
-    FaceKnob knobs[6];
+    ClayKnob knobs[6];
     std::unique_ptr<APVTS::SliderAttachment> knobAtt[6];
     LeverSwitch matrix, sync;
     Stomp bypass;

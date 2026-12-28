@@ -101,34 +101,6 @@ Path straightText (const Font& f, const String& s, float cx, float baseline)
     return p;
 }
 
-// Texto em arco: por cima (bottom = false) ou por baixo do circulo, sempre lido da esquerda pra direita
-Path arcText (const Font& f, const String& s, Point<float> c, float radius, bool bottom, float spacing)
-{
-    GlyphArrangement a;
-    a.addLineOfText (f, s, 0, 0);
-    const int n = a.getNumGlyphs();
-    if (n == 0) return {};
-    const float total = a.getGlyph (n - 1).getRight() + spacing * (float) (n - 1);
-    // o meio da altura da letra define o arco, nao a linha de base
-    const float mid = bottom ? radius - 7.0f : radius + 7.0f;
-    // o valor tem que caber no vao da escala
-    if (bottom && total / mid > 1.42f)
-        return arcText (f.withHeight (f.getHeight() * 1.38f * mid / total), s, c, radius, bottom, spacing);
-    Path out;
-    for (int i = 0; i < n; ++i)
-    {
-        auto& gl = a.getGlyph (i);
-        Path p;
-        gl.createPath (p);
-        const float half = (gl.getRight() - gl.getLeft()) * 0.5f;
-        const float along = gl.getLeft() + half + spacing * (float) i - total * 0.5f;
-        const float ang = along / mid * (bottom ? -1.0f : 1.0f);
-        p.applyTransform (AffineTransform::translation (-gl.getLeft() - half, bottom ? radius : -radius).rotated (ang).translated (c));
-        out.addPath (p);
-    }
-    return shaky (out, 0.35f, radius);
-}
-
 void shade (Graphics& g, const Path& p)
 {
     const auto b = p.getBounds();
@@ -152,22 +124,24 @@ MareLook::MareLook()
 }
 
 //==============================================================================
-bool FaceKnob::hitTest (int x, int y) { return Point<int> (x, y).getDistanceFrom ({ 70, 80 }) < 64; }
+bool ClayKnob::hitTest (int x, int y) { return Point<int> (x, y).getDistanceFrom ({ 70, 80 }) < 64; }
 
-void FaceKnob::place (int i) { setBounds (roundToInt (110 + 132 * i + (i - 2.5f) * 0.6f) - 68, 46, 148, 180); }
+void ClayKnob::place (int i) { setBounds (roundToInt (110 + 132 * i + (i - 2.5f) * 0.6f) - 68, 46, 148, 180); }
 
-void FaceKnob::paint (Graphics& g)
+void ClayKnob::paint (Graphics& g)
 {
     use (*look);
     const float v = (float) valueToProportionOfLength (getValue());
-    const auto prefix = String (asleep ? "z" : (idle ? "i" : "k")) + String ((int) who) + "_";
     if (const float alpha = hint.alpha(); alpha > 0)
     {
         const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
         const auto t = (idle ? idleText : getTextFromValue (getValue()));
         carve (g, straightText (look->text (kLetter), t.toLowerCase(), c.x, c.y + 78), themes::all[look->theme], alpha);
     }
-    look->pieces.draw (g, plain ? "L" + String ((int) who) + "_00" : look->pieces.frame (prefix, v), 0, 0);
+    // apagado quando nao age no momento, desbotado no bypass
+    if (idle) g.beginTransparencyLayer (0.6f);
+    look->pieces.draw (g, look->pieces.frame ("L" + String ((int) who) + "_", v), 0, 0, asleep);
+    if (idle) g.endTransparencyLayer();
 }
 
 //==============================================================================
@@ -411,11 +385,11 @@ void LookBar::mouseUp (const MouseEvent& e)
 namespace
 {
 // Letra riscada na massa creme do menu
-const Theme kPaper { "Paper", 0xffe9ddbb, 0xff3a4a48, 0xffd1493f, 0.86f };
+const Theme kPaper { "Paper", 0xffe9ddbb, 0xff3a4a48, 0xffd1493f, 0xff26343f, 0.86f };
 
 Path label (const MareLook& look, const String& s, float x, float baseline, float size)
 {
-    auto p = textPath (look.text (size * 0.86f), (s.contains (" V") ? s : s.toLowerCase()));
+    auto p = textPath (look.text (size * 0.86f), s.toLowerCase());
     p.applyTransform (AffineTransform::translation (x, baseline));
     return p;
 }
@@ -717,7 +691,7 @@ MareFace::MareFace (MareProcessor& p)
     for (int i = 0; i < 6; ++i)
     {
         auto& k = knobs[i];
-        k.who = (FaceKnob::Who) i;
+        k.who = (ClayKnob::Who) i;
         k.look = &look;
         k.label = ids[i];
         k.setTitle (p.state.getParameter (ids[i])->getName (32));
@@ -772,7 +746,7 @@ MareFace::~MareFace() { stopTimer(); setLookAndFeel (nullptr); }
 void MareFace::applyLook()
 {
     // Fica guardada com o projeto, fora dos parametros
-    look.theme = jlimit (0, themes::count - 1, (int) proc.state.state.getProperty ("theme", 0));
+    look.theme = jlimit (0, themes::count - 1, (int) proc.state.state.getProperty ("theme", themes::standard));
     look.pieces.setTheme (look.theme);
     use (look);
     look.setColour (PopupMenu::highlightedBackgroundColourId, kRed);
@@ -797,7 +771,7 @@ void MareFace::showHints()
 
 void MareFace::timerCallback()
 {
-    if ((int) proc.state.state.getProperty ("theme", 0) != look.theme)
+    if ((int) proc.state.state.getProperty ("theme", themes::standard) != look.theme)
         applyLook(); // o host carregou outro projeto
     const bool m = value ("matrix") > 0.5f, s = value ("sync") > 0.5f, off = value ("bypass") > 0.5f;
     for (int i = 0; i < 6; ++i)

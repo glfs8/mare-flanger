@@ -42,7 +42,7 @@ Presets guardam só o som: paleta e bypass ficam como estão.
 
 Acima do logo tem três trocas. Clique passa pra próxima opção, botão direito abre a lista.
 
-- **Paleta** (Mint, Mustard, Peach, Sky, White): só aparência, fica salva no projeto.
+- **Paleta** (Alabaster, Mint, Mustard, Peach, Sky): só aparência, fica salva no projeto.
 - **Tensão**: 10.45 V é a varredura calculada do esquema; 10.31 V é a medida num pedal real, que chega um pouco mais no agudo.
 - **Mono, Stereo, Ping**: no Stereo a direita anda um quarto de ciclo na frente. No Ping os lados vão em sentidos opostos e a realimentação cruza. Os barcos mostram cada lado.
 
@@ -58,4 +58,4 @@ Mix em 50% e Tone em 18 kHz é como o pedal soa. Os dois controles são extras d
 
 ## Licença
 
-Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. A fonte Margarine usa a SIL Open Font License (veja `Arte`).
+Código sob AGPLv3 (veja `LICENSE`). O JUCE também é usado sob a AGPLv3. A fonte Lexend usa a SIL Open Font License (veja `Arte`).
