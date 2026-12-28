@@ -100,12 +100,16 @@ juce::Image ClayPack::load (const juce::String& name, const Theme& t, bool gray)
     return out;
 }
 
+// Os knobs lisos usam a massa do mar pintada na cor deles
+juce::uint32 ClayCache::knobColour = 0xff26343f;
+static Theme dressed (const juce::String& piece, Theme t) { if (piece.startsWithChar ('L')) t.sea = ClayCache::knobColour; return t; }
+
 void ClayCache::draw (juce::Graphics& g, const juce::String& name, float x, float y, bool gray)
 {
     auto& item = items[gray ? name + "!" : name];
     if (item.image.isNull())
     {
-        item.image = pack->load (name, themes::all[theme], gray);
+        item.image = pack->load (name, dressed (name, themes::all[theme]), gray);
         bytes += (size_t) (item.image.getWidth() * item.image.getHeight() * 4);
     }
     item.used = ++clock;

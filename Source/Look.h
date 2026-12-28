@@ -35,6 +35,7 @@ private:
 class ClayCache
 {
 public:
+    static juce::uint32 knobColour;
     void setTheme (int t) { if (t != theme) { theme = t; items.clear(); bytes = 0; } }
     void draw (juce::Graphics&, const juce::String& name, float x, float y, bool gray = false);
     juce::String frame (const juce::String& prefix, float proportion) const { return pack->frame (prefix, proportion); }
