@@ -35,6 +35,7 @@ struct FaceKnob : juce::Slider
     void paint (juce::Graphics&) override;
     bool hitTest (int x, int y) override;
     Who who = rate;
+    inline static bool plain = false;
     const MareLook* look = nullptr;
     bool asleep = false, idle = false; // bypass; sem efeito no momento
     juce::String label, idleText;

@@ -27,7 +27,7 @@ void use (const MareLook& l)
 }
 
 // Ajuste vindo da bancada de design
-constexpr float kLetter = 16.0f, kDepth = 0.3f; // letra em maiusculas, risco raso
+constexpr float kLetter = 13.0f, kDepth = 0.3f; // letra em maiusculas, risco raso
 constexpr float pi = MathConstants<float>::pi;
 
 Path svg (const char* d) { return Drawable::parseSVGPath (d); }
@@ -98,7 +98,7 @@ Path straightText (const Font& f, const String& s, float cx, float baseline)
 {
     auto p = textPath (f, s);
     p.applyTransform (AffineTransform::translation (cx - p.getBounds().getCentreX(), baseline));
-    return shaky (p, 0.35f, cx);
+    return p;
 }
 
 // Texto em arco: por cima (bottom = false) ou por baixo do circulo, sempre lido da esquerda pra direita
@@ -143,7 +143,7 @@ void shade (Graphics& g, const Path& p)
 
 //==============================================================================
 MareLook::MareLook()
-    : face (Typeface::createSystemTypefaceFor (BinaryData::MargarineRegular_ttf, BinaryData::MargarineRegular_ttfSize))
+    : face (Typeface::createSystemTypefaceFor (BinaryData::LexendMedium_ttf, BinaryData::LexendMedium_ttfSize))
 {
     setColour (PopupMenu::backgroundColourId, kCream);
     setColour (PopupMenu::textColourId, kInk);
@@ -164,10 +164,10 @@ void FaceKnob::paint (Graphics& g)
     if (const float alpha = hint.alpha(); alpha > 0)
     {
         const auto c = onClay (110.0f + 132.0f * (float) who, 126) - getPosition().toFloat();
-        const auto t = (idle ? idleText : getTextFromValue (getValue())).toUpperCase();
-        carve (g, arcText (look->text (kLetter), t, c, 81, true, 1.0f), themes::all[look->theme], alpha);
+        const auto t = (idle ? idleText : getTextFromValue (getValue()));
+        carve (g, straightText (look->text (kLetter), t.toLowerCase(), c.x, c.y + 78), themes::all[look->theme], alpha);
     }
-    look->pieces.draw (g, look->pieces.frame (prefix, v), 0, 0);
+    look->pieces.draw (g, plain ? "L" + String ((int) who) + "_00" : look->pieces.frame (prefix, v), 0, 0);
 }
 
 //==============================================================================
@@ -184,7 +184,7 @@ void LeverSwitch::paintButton (Graphics& g, bool, bool)
     g.beginTransparencyLayer (isEnabled() ? 1.0f : 0.6f);
     look->pieces.draw (g, String (green ? "syn" : "mat") + (getToggleState() ? "1" : "0"), 0, 0);
     g.endTransparencyLayer();
-    paintName (g, *this, *look, green ? "SYNC" : "MATRIX", green ? 482.0f : 392.0f, hint.alpha());
+    paintName (g, *this, *look, green ? "sync" : "matrix", green ? 482.0f : 392.0f, hint.alpha());
 }
 
 void Stomp::paintButton (Graphics& g, bool, bool down)
@@ -384,7 +384,7 @@ void LookBar::paint (Graphics& g)
             if (now == 2) { dot (9, 9.5f); dot (17, 16.5f); }
         }
         const auto name = names (item)[now];
-        auto p = textPath (look->text (13), name.toUpperCase());
+        auto p = textPath (look->text (11), (name.endsWith (" V") ? name : name.toLowerCase()));
         p.applyTransform (AffineTransform::translation (28, 18));
         carve (g, shaky (p, 0.3f), t);
         g.addTransform (AffineTransform::translation (-x, 0));
@@ -415,9 +415,9 @@ const Theme kPaper { "Paper", 0xffe9ddbb, 0xff3a4a48, 0xffd1493f, 0.86f };
 
 Path label (const MareLook& look, const String& s, float x, float baseline, float size)
 {
-    auto p = textPath (look.text (size), s.toUpperCase());
+    auto p = textPath (look.text (size * 0.86f), (s.contains (" V") ? s : s.toLowerCase()));
     p.applyTransform (AffineTransform::translation (x, baseline));
-    return shaky (p, 0.3f, baseline);
+    return p;
 }
 }
 
@@ -848,7 +848,7 @@ void MareFace::paintBackground (Graphics& g)
             PathStrokeType (k % 5 == 0 ? 4.2f : 3.0f, PathStrokeType::curved, PathStrokeType::rounded).createStrokedPath (solid, tick);
             all.addPath (solid);
         }
-        all.addPath (arcText (look.text (kLetter), knobs[i].label.toUpperCase(), c, 73, false, 1.0f));
+        all.addPath (straightText (look.text (kLetter), knobs[i].label.toLowerCase(), c.x, c.y - 74));
     }
     const auto put = [&] (const String& s, float x, float y, float k) { const auto p = onClay (x, y); all.addPath (straightText (look.text (kLetter * k), s, p.x, p.y)); };
     for (int k = 0; k < MareProcessor::divisionNames.size(); ++k)

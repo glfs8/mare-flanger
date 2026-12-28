@@ -7,7 +7,7 @@ const Theme themes::all[themes::count] =
     { "Mustard", 0xffe9b04a, 0xff1f6f78, 0xffc9402a, 0.62f },
     { "Peach",   0xfff0b594, 0xff3d5a80, 0xffc23b4a, 0.62f },
     { "Sky",     0xffa9cbe0, 0xff28507a, 0xffe0693a, 0.60f },
-    { "White",   0xffece9e2, 0xff5f7f90, 0xffd1493f, 0.74f },
+    { "Alabaster", 0xffdedcd0, 0xff2f5a72, 0xffc4513f, 0.95f },
 };
 
 ClayPack::ClayPack()

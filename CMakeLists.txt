@@ -23,7 +23,7 @@ if(APPLE)
     list(APPEND FORMATOS AU)
 endif()
 
-juce_add_binary_data(MareArte SOURCES Arte/massinha.bin Arte/Margarine-Regular.ttf)
+juce_add_binary_data(MareArte SOURCES Arte/massinha.bin Arte/Lexend-Medium.ttf)
 
 # PRODUCT_NAME, BUNDLE_ID e PLUGIN_CODE ficam iguais: assim a versao nova substitui a antiga
 # e os projetos ja salvos continuam abrindo. O host mostra PLUGIN_NAME.
